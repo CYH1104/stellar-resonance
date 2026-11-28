@@ -20,8 +20,19 @@
 
 ## 发布
 
-待只发布9000。发布使用已提交源码的隔离目录构建，通过测试后生成test不可变快照。保持朋友服务器工作目录和8807入口、资源、进程、当前指针不变；确认健康与公网资源后补齐收据。
+已发布9000，源码提交 f28b5cbbaa263dcc6f1a9135d6f82e0e9f2f2df0（NPC主体 b2bba2a73711583618db1995944a9fbda59281a2）。
+
+- test release：1ee7a80923905ab8；PID：2359868；账号验证仍启用。
+- 旧9000 release：4033f10ea0bb3612，保留供回退。
+- 备份目录：/home/ubuntu/.stellar-resonance-backups/npc-generator-20261129-HOVq4U。
+- 隔离构建：/home/ubuntu/.stellar-npc-generator-20261129-r4；未对服务器朋友工作目录执行拉取、reset或merge，发布前后其已跟踪源码哈希一致。
+- 8807 release仍为3186c22b4b14d340，PID仍为2239222，实例身份、全部dist资源、模板、源码、current指针及部署标记完全不变。
+- Linux生产构建及581项服务端回归通过；自动终端改名补充回归34项、类型检查通过。手机/桌面浏览器4组流程无pageerror。
+- 发布后HTTP验证：9000全部43个JS/CSS与8807全部100个JS/CSS哈希一致；公网检查结果见本地public-verification.json。
+- 本地收据：.integration/npc-generator-20261129/receipt.json、after.json、public-verification.json。
+
+归档首次被Windows换行转换检查拦下；改用core.autocrlf=false/core.eol=lf归档，546个运行源码逐一匹配提交。依赖锁仅两个相同lucide块的排序不同，逐块验证后采用9000现有固定依赖。首次Linux测试因缺失.integration临时目录未通过，补目录后全581项通过。上线后模板守卫使用了构建前哈希，sync-terminal构建脚本重新嵌入内容导致换行字节变化；从同一提交独立重建模板，确认与线上SHA256 64b96d63cb33dd829ee6ee387133bb084675e2d60f79193aa9c235fa2aac5ee6 完全一致，随后完整资源与源码检查通过。初始deploy-exit=1保留作审计，最终成功以post-verify、after.json和公网核验为准。
 
 ## 下一步
 
-完成Linux构建、服务端测试、9000受控发布和双端核验，记录release、源码提交和回退位置。
+用户可在人设 → NPC生成器中手填/AI补全，保存到NPC世界书后，在终端添加好友 → 姓名／关系添加中选择或搜索NPC。真实API内容质量与手机真机表现待用户使用反馈；8807未加入NPC功能。后续发布继续核对main及两个实例的当前版本。
