@@ -1,3 +1,4 @@
+import {buildOpeningMessages,parseOpeningResult} from './opening-generation.mjs';
 import {cleanOutputParsing,outputParsingTags} from '../src/domain/outputParsing.ts';
 import {createCloudBackup} from './cloud-backup.mjs';
 import {cleanCompletionRequestShape} from '../src/domain/completionRequestShape.ts';
@@ -232,6 +233,14 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
           }catch(error){if(privateCards)delete error.raw;else if(typeof error?.raw!=='string')error.raw=terminalRaw(content+(corrected?'\n\n[纠正稿]\n'+corrected:''));throw error;}
         }
         if(path==='/api/new-game'){json(response,200,createGame(data,source));return;}
+        if(path==='/api/opening'){
+          const messages=buildOpeningMessages(source,data.persona,data.worldbookEntries,privateBooks),selected=await connection(current,data);
+          const controller=new AbortController();response.on('close',()=>controller.abort());
+          const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]);
+          const upstream=await openCompletion({connection:selected,key:data.key,profile:data.profile,messages,signal,fetchImpl});
+          let content='';for await(const chunk of completionChunks(upstream,{signal})){signal.throwIfAborted();content+=chunk;if(content.length>32000)throw modelError(502,'INVALID_OPENING_RESULT');}
+          signal.throwIfAborted();json(response,200,{opening:parseOpeningResult(content)});return;
+        }
         if(path==='/api/persona'){
           const selected=await connection(current,data),messages=buildPersonaMessages(source,data.wish,data.draft,data.npcGeneration);
           const controller=new AbortController();response.on('close',()=>controller.abort());

@@ -116,7 +116,7 @@ function removeSet(){props.w.removePresetSet();deleting.value=false;}
 function stageDrafts(){for(const id of Object.keys(drafts.value)){const change=cleanedDraft(id);if(change){Object.assign(change.target,change.value);originals.value[id]=JSON.parse(JSON.stringify(change.value));}}}
 const editorDirty=computed(()=>Object.keys(drafts.value).some(id=>JSON.stringify(drafts.value[id])!==JSON.stringify(originals.value[id])));
 const unregister=configurationEditors()?.('preset-editor',{dirty:()=>editorDirty.value,save:async()=>{stageDrafts();},discard:async()=>{autoSave.cancel();const ids=Object.keys(drafts.value);drafts.value={};originals.value={};expanded.value=[];for(const id of ids)await props.w.saveEditorDraft('preset:'+id,null);}});if(unregister)onScopeDispose(unregister);
-const autoSave=useAutoSave(()=>drafts.value,async()=>{for(const [id,draft]of Object.entries(drafts.value))await props.w.saveEditorDraft('preset:'+id,JSON.stringify(draft));return true;},400,()=>props.w.loading||props.w.backupWorking);
+const autoSave=useAutoSave(()=>drafts.value,async()=>{for(const [id,draft]of Object.entries(drafts.value))await props.w.saveEditorDraft('preset:'+id,JSON.stringify(draft));return true;},undefined,()=>props.w.loading||props.w.backupWorking);
 registerBackupFlusher(async()=>{await autoSave.flush();if(autoSave.error.value)throw Error(autoSave.error.value);});
 </script>
 <template>

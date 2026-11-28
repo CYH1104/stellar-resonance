@@ -5,11 +5,11 @@ import type {Profile} from '../domain/contracts';
 
 export function useApiProfileAutoSave(profile:()=>Profile,key:()=>string,blocked:()=>boolean,confirmed:()=>boolean,save:()=>Promise<boolean>,failure:()=>string){
  const issues=computed(()=>apiFieldIssues(profile(),key()));
- const autoSave=useAutoSave(()=>[profile(),key(),blocked()],async()=>{
+ const autoSave=useAutoSave(()=>[profile(),key()],async()=>{
   if(issues.value.length||blocked())return false;
   if(!await save())throw Error(failure()||'API 保存失败');
   return true;
- },800);
+ },undefined,blocked);
  // Restored/imported complete profiles also need confirmation without another edit.
  if(getCurrentInstance())onMounted(()=>{if(!issues.value.length&&!blocked()&&!confirmed())void autoSave.retry();});
  const status=computed(()=>{

@@ -715,3 +715,24 @@ it('records one call with real prose, character, theater, private terminal, MVU 
  expect(entry.callId).toBeTruthy();const kinds=entry.sections!.map(s=>s.kind);if(kinds.includes('errors'))expect(kinds[0]).toBe('errors');for(const kind of ['prose','characters','theaters','terminal','variables','terminalActivity','vector'])expect(kinds).toContain(kind);
  expect(entry.sections!.find(s=>s.kind==='prose')!.text).toContain('正文段落');expect(entry.sections!.find(s=>s.kind==='terminal')!.text).toContain('私聊内容');expect(entry.sections!.find(s=>s.kind==='theaters')!.text).toContain('剧场对白');expect(entry.sections!.find(s=>s.kind==='variables')!.variables?.details.join(' ')).toContain('MVU 1');expect(entry.sections!.find(s=>s.kind==='vector')!.text).toContain('关键词');
 });
+
+it('generates an identity-specific opening from the selected persona and only new-save worldbooks',async()=>{
+ const w=await workspace();fill(w);await w.confirmAllApis();w.newGameDraft.persona={name:'许医生',identity:'校医院医师',background:'夜班会诊',appearance:'',personality:''};
+ const e=newWorldEntry();e.content='BOUND_OPENING';const off=newWorldEntry();off.content='DISABLED';off.enabled=false;
+ w.preferences.worldbooks=[{id:'bound',name:'医院',entries:[e,off]},{id:'unbound',name:'不用',entries:[{...e,content:'UNBOUND'}]}] as any;w.preferences.defaultWorldbookIds=['bound'];
+ const assist=vi.spyOn(HttpGateway.prototype,'assistOpening').mockResolvedValue('你接到急诊会诊通知，走进医院值班室。');await w.assistOpening();
+ expect(assist).toHaveBeenCalledTimes(1);expect(assist.mock.calls[0][0]).toMatchObject({name:'许医生',identity:'校医院医师'});expect(assist.mock.calls[0][1]).toEqual([{book:'医院',title:e.title,content:'BOUND_OPENING'}]);
+ expect(w.newGameDraft.opening).toContain('值班室');await w.create('医师开局',w.newGameDraft.persona,w.newGameDraft.opening);expect(saved?.sessions[0].opening).toBe(w.newGameDraft.opening);expect(parseBackup(backup(saved!)).sessions[0].opening).toBe(w.newGameDraft.opening);
+});
+it('keeps handwritten openings on failures, cancellation, or changed reference context',async()=>{
+ const w=await workspace();fill(w);await w.confirmAllApis();w.newGameDraft.persona={name:'医生',identity:'医师',appearance:'',personality:'',background:''};w.newGameDraft.opening='手写原文';
+ const assist=vi.spyOn(HttpGateway.prototype,'assistOpening').mockRejectedValueOnce(Error('测试失败'));await w.assistOpening();expect(w.newGameDraft.opening).toBe('手写原文');expect(w.openingError.value).toContain('测试失败');
+ let done!:(text:string)=>void;assist.mockImplementation(()=>new Promise(resolve=>{done=resolve;}));let task=w.assistOpening();expect(w.workingOpening.value).toBe(true);await w.assistOpening();expect(assist).toHaveBeenCalledTimes(2);w.stopOpening();done('已取消的结果');await task;expect(w.newGameDraft.opening).toBe('手写原文');expect(w.workingOpening.value).toBe(false);
+ task=w.assistOpening();w.newGameDraft.persona={name:'老师',identity:'教师',appearance:'',personality:'',background:''};done('旧身份的结果');await task;expect(w.newGameDraft.opening).toBe('手写原文');expect(w.openingNotice.value).toContain('已改变');
+ task=w.assistOpening();w.newGameDraft.opening='新写的内容';done('覆盖');await task;expect(w.newGameDraft.opening).toBe('新写的内容');
+});
+it('coalesces new-save draft typing and flushes it on route change',async()=>{
+ const w=await workspace();await vi.advanceTimersByTimeAsync(2000);const write=vi.mocked(IndexedDbRepository.prototype.writeEditorDraft);write.mockClear();
+ for(let i=0;i<8;i++){w.newGameDraft.opening+='字';await vi.advanceTimersByTimeAsync(650);}expect(write).not.toHaveBeenCalled();
+ w.panel.value='settings';await nextTick();await vi.waitFor(()=>expect(write).toHaveBeenCalledTimes(1));expect(JSON.parse(write.mock.calls[0][1]!).opening).toBe('字'.repeat(8));await vi.advanceTimersByTimeAsync(20000);expect(write).toHaveBeenCalledTimes(1);
+});

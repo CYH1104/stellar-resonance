@@ -18,7 +18,7 @@ async function savePersona(){if(!personaDirty.value)return;await props.w.savePer
 async function discardPersona(){autoSave.cancel();Object.assign(persona,blankPersona(),props.w.active?.persona||{});original.value=JSON.stringify(persona);if(props.w.active)await props.w.saveEditorDraft('session-persona:'+props.w.active.id,null);autoSave.cancel();}
 const unregister=configurationEditors()?.('session-persona',{dirty:()=>personaDirty.value,save:savePersona,discard:discardPersona});if(unregister)onScopeDispose(unregister);
 function addShortcut(){if(shortcut.value.trim()){props.w.preferences.shortcuts.push(shortcut.value.trim());shortcut.value='';}}
-const autoSave=useAutoSave(()=>persona,async()=>{if(!props.w.active||!personaDirty.value)return true;await props.w.saveEditorDraft('session-persona:'+props.w.active.id,JSON.stringify(persona));return true;},400,()=>props.w.loading||props.w.backupWorking);
+const autoSave=useAutoSave(()=>persona,async()=>{if(!props.w.active||!personaDirty.value)return true;await props.w.saveEditorDraft('session-persona:'+props.w.active.id,JSON.stringify(persona));return true;},undefined,()=>props.w.loading||props.w.backupWorking);
 registerBackupFlusher(async()=>{await autoSave.flush();if(autoSave.error.value)throw Error(autoSave.error.value);});
 </script>
 <template><section class="surface game-settings-view">

@@ -21,7 +21,7 @@ const missingReference=computed(()=>!!references.value.userPersonaId&&!props.use
 const entries=computed(()=>localNpcs(props.w.preferences.worldbooks));
 const locked=computed(()=>!ready.value||saving.value||props.w.workingPersona||props.w.backupWorking);
 function draft():NpcDraft{return {version:1,id:selected.value,wish:wish.value,persona:{...persona.value},references:{...references.value}};}
-const autosave=useAutoSave(draft,()=>props.w.saveEditorDraft('npc-generator',JSON.stringify(draft())),500,()=>!ready.value||saving.value);
+const autosave=useAutoSave(draft,()=>props.w.saveEditorDraft('npc-generator',JSON.stringify(draft())),undefined,()=>!ready.value||saving.value);
 registerBackupFlusher(async()=>{await autosave.flush();if(autosave.error.value)throw Error(autosave.error.value);});
 onMounted(async()=>{try{const text=await props.w.readEditorDraft('npc-generator');if(text){const value=cleanNpcDraft(JSON.parse(text));selected.value=value.id;persona.value=value.persona;wish.value=value.wish;references.value=value.references||defaultNpcReferences();notice.value='已恢复 NPC 编辑草稿';}autosave.cancel();ready.value=true;}catch(e){problem.value=(e as Error).message;}});
 async function select(value?:NpcRecord){

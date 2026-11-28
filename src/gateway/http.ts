@@ -33,6 +33,7 @@ Object.assign(apiMessages,{MODEL_OUTPUT_LIMIT:'模型达到本次输出 Token �
   MODEL_STATE_CHARACTERS_INVALID:'角色状态中的 ID、字段类型或长度不符合要求。',MODEL_STATE_PLAYER_INVALID:'玩家状态的字段类型或长度不符合要求。',
   MODEL_STATE_DIARY_INVALID:'精神体日记缺少完整日记、第一人称叙述或已知精神体作者。',
   MODEL_STATE_FORUM_INVALID:'论坛帖子或评论缺少字段、重复编号或格式错误。',MODEL_STATE_THEATERS_INVALID:'小剧场、群聊消息或同人文配对数据格式错误。',
+  INVALID_OPENING_REFERENCES:'开场白参考资料无效或过长，请检查新存档默认绑定的世界书。',INVALID_OPENING_RESULT:'AI 返回的开场白格式不正确或超过 6000 字符，原文已保留。',
   TERMINAL_DISABLED:'当前版本未启用手机终端功能。'
 });
 export class HttpGateway implements Gateway {
@@ -46,10 +47,11 @@ export class HttpGateway implements Gateway {
   async models(apiBaseUrl:string,key:string,signal:AbortSignal,kind?:'embedding'):Promise<string[]>{const data=await(await this.post('models',{apiBaseUrl,key,...(kind?{kind}:{})},signal)).json();if(!Array.isArray(data.models)||data.models.some((id:unknown)=>typeof id!=='string'||!id.trim()||id.length>150))throw new Error('模型列表格式不正确，请检查接口配置并刷新模型列表。');return data.models;}
   async probe(profile:Profile,key:string,kind:'text'|'embedding',signal:AbortSignal):Promise<{kind:string;durationMs:number;visibleChars?:number;dimensions?:number}>{const value=await(await this.post('probe',{profile,key,kind},signal)).json();if(!value||value.kind!==kind||!Number.isFinite(value.durationMs)||value.durationMs<0||!Number.isInteger(kind==='text'?value.visibleChars:value.dimensions)||(kind==='text'?value.visibleChars:value.dimensions)<1)throw new Error('测活结果格式不正确，请重启本机后台并刷新页面。');return value;}
   async newGame(persona:Persona):Promise<{dataset:string;opening:string;initial:WorldState}>{return (await this.post('new-game',{persona})).json();}
+  async assistOpening(persona:Persona,worldbookEntries:import('../domain/openingGeneration').OpeningWorldEntry[],profile:Profile,key:string,signal:AbortSignal):Promise<string>{const data=await(await this.post('opening',{persona,worldbookEntries,profile,key},signal)).json();if(typeof data.opening!=='string'||!data.opening.trim()||data.opening.length>6000)throw Error('AI 返回的开场白为空或过长，原文已保留。');return data.opening.trim();}
   async assistPersona(wish:string,draft:Persona,profile:Profile,key:string,signal:AbortSignal,npcGeneration?:import('../domain/npcGeneration').NpcGenerationContext):Promise<Persona>{const data=await(await this.post('persona',{wish,draft,profile,key,...(npcGeneration?{npcGeneration}:{})},signal)).json();try{return normalizePersona(data.persona);}catch{throw new Error('AI 返回的人设格式不正确，现有表格未修改。');}}
   async place(id:string):Promise<{id:string;name:string;description:string}>{return (await this.post('place',{id})).json();}
   private async post(path: string, body: unknown, signal?: AbortSignal,contextOverride?:string): Promise<Response> {
-    if(['persona','memory','utility','forum-reply','random-event','personal-terminal'].includes(path)&&body&&typeof body==='object'&&!Array.isArray(body)){
+    if(['persona','opening','memory','utility','forum-reply','random-event','personal-terminal'].includes(path)&&body&&typeof body==='object'&&!Array.isArray(body)){
       const profile=(body as {profile?:Profile}).profile;if(profile&&typeof profile==='object'&&!Array.isArray(profile))body={...body,profile:completionProfile(profile)};
     }
     const context=contextOverride??modelRequestContext(body,path),started=Date.now();

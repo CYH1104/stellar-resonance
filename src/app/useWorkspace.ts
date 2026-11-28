@@ -1,3 +1,4 @@
+import {openingWorldEntries} from '../domain/openingGeneration';
 import {npcRequestProfiles,npcTerminalActors} from '../domain/npcWorldbooks';
 import {storyMemoryInjection,terminalMemoryInjection} from '../domain/memoryInjection';
 import {orderedMemoryRecords,latestCommitmentEntries,currentCommitmentProjection} from '../domain/memoryCommitments';
@@ -12,6 +13,7 @@ import {applyTerminalBatch} from '../domain/terminalMain';
 import {terminalStoryExcerpt} from '../domain/terminalStoryContext';
 import {planTerminalAuto,applyTerminalAuto,terminalAutoJob,terminalAutoJobId,terminalJobFacts,terminalCommittedFacts,terminalSocialSignal,type TerminalAutoMode} from '../domain/terminalAuto';
 import {saveOnLeave} from './saveOnLeave';
+import {useAutoSave} from './useAutoSave';
 import {terminalFollowupJob} from '../domain/terminalFollowup';
 import {terminalAnchor,terminalAnchorActive,terminalJobTurnIndex} from '../domain/terminalLedger';
 import {factAudienceCovers} from '../domain/knowledge';
@@ -102,9 +104,11 @@ export function useWorkspace() {
   const settingsTab=ref<'persona'|'theaters'|'shortcuts'>('persona');
   const localService=ref<LocalService>();
   const newGameDraft=reactive({title:defaultJourneyName(sessions.value.map(s=>s.name)),opening:'',wish:'',persona:blankPersona()});
+  const workingOpening=ref(false),openingNotice=ref(''),openingError=ref('');
+  let openingController:AbortController|undefined;
   const workingPersona=ref(false),creatingGame=ref(false),personaNotice=ref('');
   let personaController:AbortController|undefined;
-  function resetNewGameDraft(){if(workingPersona.value||creatingGame.value)return;Object.assign(newGameDraft,{title:defaultJourneyName(sessions.value.map(s=>s.name)),opening:'',wish:'',persona:blankPersona()});personaNotice.value='';}
+  function resetNewGameDraft(){if(workingOpening.value||workingPersona.value||creatingGame.value)return;Object.assign(newGameDraft,{title:defaultJourneyName(sessions.value.map(s=>s.name)),opening:'',wish:'',persona:blankPersona()});personaNotice.value='';openingNotice.value='';openingError.value='';}
   function stopPersona(){personaController?.abort();}
   async function assistPersonaDraft(wish:string,draft:Persona,npcGeneration?:import('../domain/npcGeneration').NpcGenerationContext):Promise<Persona|undefined>{
     if(workingPersona.value||creatingGame.value||busy.value||backupWorking.value)return;
@@ -118,6 +122,26 @@ export function useWorkspace() {
     catch(e){personaNotice.value='现有表格已保留。';problem.value=personaController.signal.aborted?'已取消人设生成，表格未修改。':message(e);}
     finally{workingPersona.value=false;personaController=undefined;}
   }
+  function stopOpening(){openingController?.abort();}
+  async function assistOpening(){
+    if(workingOpening.value||workingPersona.value||creatingGame.value||busy.value||backupWorking.value||loading.value)return;
+    openingNotice.value='';openingError.value='';
+    if(!localService.value){openingError.value='生成开场白需要连接世界卡后台。';return;}
+    let persona:Persona,entries:ReturnType<typeof openingWorldEntries>;
+    try{persona=normalizePersona(copy(newGameDraft.persona));entries=openingWorldEntries(preferences);}catch(e){openingError.value=message(e);return;}
+    if(!ensureApiConfiguration())return;
+    const p=storyProfile.value;
+    if(!p||!connectionReady(p)||!key(p)){openingError.value='请先在 API 设置确认剧情主接口。';return;}
+    const before=JSON.stringify({persona:newGameDraft.persona,entries,opening:newGameDraft.opening}),controller=new AbortController();
+    openingController=controller;workingOpening.value=true;openingNotice.value='正在根据 user 身份和世界书生成开场白…';
+    try{
+      const opening=await http.assistOpening(persona,entries,copy(p),key(p),controller.signal);controller.signal.throwIfAborted();
+      if(before!==JSON.stringify({persona:newGameDraft.persona,entries:openingWorldEntries(preferences),opening:newGameDraft.opening})){openingNotice.value='人设、世界书或开场白已改变，本次结果未覆盖新内容，请重新生成。';return;}
+      newGameDraft.opening=opening;openingNotice.value='开场白已生成，可以继续编辑后建立存档。';
+    }catch(e){openingNotice.value='';openingError.value=controller.signal.aborted?'已停止生成，原开场白保留。':message(e);}
+    finally{workingOpening.value=false;if(openingController===controller)openingController=undefined;}
+  }
+  onScopeDispose(stopOpening);
   async function assistPersona(){
     const result=await assistPersonaDraft(newGameDraft.wish,newGameDraft.persona);
     if(result)Object.assign(newGameDraft.persona,mergePersonaDraft(newGameDraft.persona,result));
@@ -301,17 +325,28 @@ export function useWorkspace() {
       loading.value=false;if(apiReady.value)notice.value='已恢复本机 API 配置，可以继续游戏。';if(restoreInterrupted.value)problem.value='上次备份恢复中断，请先在云端备份中恢复覆盖前的完整副本。';
     }
   }
-  const inputDraftStatus=ref(''),inputDraftError=ref('');const pendingInputDrafts=new Map<string,string>();let inputDraftTimer:ReturnType<typeof setTimeout>|undefined;
-  async function flushInputDrafts(){clearTimeout(inputDraftTimer);const pending=[...pendingInputDrafts];for(const [id,text]of pending){if(!sessions.value.some(s=>s.id===id)){pendingInputDrafts.delete(id);continue;}try{const task=writes.catch(()=>{}).then(()=>repository.writeInputDraft(id,text));writes=task;await task;if(pendingInputDrafts.get(id)===text)pendingInputDrafts.delete(id);inputDraftStatus.value='输入草稿已保存';inputDraftError.value='';}catch(e){inputDraftStatus.value='输入草稿保存失败';inputDraftError.value=message(e);throw e;}}}
-  watch(input,text=>{const session=active.value;if(!session||loading.value||backupWorking.value)return;session.draftInput=text;inputDrafts.set(session.id,text);pendingInputDrafts.set(session.id,text);inputDraftStatus.value='输入草稿待保存';clearTimeout(inputDraftTimer);inputDraftTimer=setTimeout(()=>void flushInputDrafts().catch(()=>{}),400);});
-  let newGameDraftTimer:ReturnType<typeof setTimeout>|undefined;
-  watch(newGameDraft,()=>{if(loading.value||backupWorking.value)return;clearTimeout(newGameDraftTimer);newGameDraftTimer=setTimeout(()=>{void saveEditorDraft('new-game',JSON.stringify(newGameDraft)).catch(e=>{inputDraftError.value=message(e);});},400);},{deep:true});
+  const inputDraftStatus=ref(''),inputDraftError=ref('');const pendingInputDrafts=new Map<string,string>();
+  let inputDraftWrite:Promise<void>|undefined;
+  function flushInputDrafts():Promise<void>{
+   if(inputDraftWrite)return inputDraftWrite;
+   inputDraftWrite=(async()=>{const pending=[...pendingInputDrafts];for(const [id,text]of pending){
+    if(!sessions.value.some(s=>s.id===id)){pendingInputDrafts.delete(id);continue;}
+    try{const task=writes.catch(()=>{}).then(()=>repository.writeInputDraft(id,text));writes=task;await task;if(pendingInputDrafts.get(id)===text)pendingInputDrafts.delete(id);inputDraftStatus.value=pendingInputDrafts.size?'输入草稿待保存':'输入草稿已保存';inputDraftError.value='';}
+    catch(e){inputDraftStatus.value='输入草稿保存失败';inputDraftError.value=message(e);throw e;}
+   }})().finally(()=>{inputDraftWrite=undefined;});return inputDraftWrite;
+  }
+  watch(input,text=>{const session=active.value;if(!session||loading.value||backupWorking.value)return;session.draftInput=text;inputDrafts.set(session.id,text);pendingInputDrafts.set(session.id,text);inputDraftStatus.value='输入草稿待保存';});
+  const inputAutoSave=useAutoSave(input,flushInputDrafts,undefined,()=>loading.value||backupWorking.value);
+  const newGameAutoSave=useAutoSave(()=>newGameDraft,()=>saveEditorDraft('new-game',JSON.stringify(newGameDraft)),undefined,()=>loading.value||backupWorking.value||!storageReady);
+  watch(()=>newGameAutoSave.error.value,text=>{if(text)inputDraftError.value=text;});
+  // Switching routes must persist drafts even when the editor stays mounted.
+  watch(()=>[panel.value,sessionId.value],()=>{if(!loading.value&&!backupWorking.value){void inputAutoSave.flush();void newGameAutoSave.flush();}});
   watch(()=>preferences.mode,()=>{authorized.value=preferences.mode==='demo';for(const id of Object.keys(credentials))delete credentials[id];});
   watch(credentials,()=>{for(const id of Object.keys(approved)){const p=preferences.profiles.find(profile=>profile.id===id);if(!p||approved[id]!==connectionSignature(p))delete approved[id];}});
   watch([apiReady,panel],()=>{if(active.value&&panel.value==='story'&&!apiReady.value&&!loading.value){panel.value='settings';problem.value=apiIssues.value[0]||'请完成 API 配置后继续。';}});
   async function authorize(invite:string) {try{await gateway().authorize(invite);authorized.value=true;notice.value=preferences.mode==='demo'?'演示访问已开启':'访问验证成功';problem.value='';}catch(e){authorized.value=false;problem.value=message(e);}}
   async function create(name:string,persona:Persona,opening:string) {
-    if(creatingGame.value||workingPersona.value||busy.value||backupWorking.value||restoreInterrupted.value)return;
+    if(workingOpening.value||creatingGame.value||workingPersona.value||busy.value||backupWorking.value||restoreInterrupted.value)return;
     try{persona=normalizePersona(persona);}catch(e){problem.value=message(e);return;}
     if(!authorized.value){problem.value='请先验证访问资格';return;}
     if(!ensureApiConfiguration())return;
@@ -793,12 +828,12 @@ if(event.diagnostic.code==='STATE_AUX_RETAINED')notice.value='MVU 副接口未�
   async function indexMemories(){const session=active.value;if(!session||busy.value||workingMemory.value)return;if(!preferences.vectorEnabled){problem.value='请先开启向量检索并配置向量 API。';return;}workingMemory.value=true;problem.value='';const current=new AbortController();memoryController=current;try{await encodeMemories(session,visibleMemories(session),current.signal);notice.value='记忆索引已保存。';}catch(e){for(const m of visibleMemories(session))if(memoryReady(m)&&!vectorCurrent(m,fingerprint(profile(preferences.embeddingProfile))))m.indexError='索引失败，记忆文字已保留。';problem.value=message(e);}finally{workingMemory.value=false;if(memoryController===current)memoryController=undefined;await safePersist();}}
   async function searchMemory(query:string):Promise<Memory[]>{if(!active.value)return[];if(!query.trim())return memories.value;try{return await recall(active.value,query,active.value.turns.length,false);}catch(e){problem.value=message(e);return[];}}
   function download(filename:string,content:string,type='application/json'){const url=URL.createObjectURL(new Blob([content],{type}));const anchor=document.createElement('a');anchor.href=url;anchor.download=filename;anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-  function transferBlocked(){return loading.value||busy.value||workingMemory.value||terminalBusy.value||workingPersona.value||creatingGame.value||workingForumReply.value||configuringApis.value||backupWorking.value;}
+  function transferBlocked(){return loading.value||busy.value||workingMemory.value||terminalBusy.value||workingOpening.value||workingPersona.value||creatingGame.value||workingForumReply.value||configuringApis.value||backupWorking.value;}
   async function completeBackupSnapshot():Promise<Snapshot>{
     if(restoreInterrupted.value)throw Error('上次恢复中断，请先恢复覆盖前的完整副本。');
     if(transferBlocked())throw Error('请先等待或停止当前任务，再备份。');
-    await flushBackupEditors();if(transferBlocked())throw Error('当前任务状态已改变，请重试备份。');backupWorking.value=true;
-    try{await flushInputDrafts();clearTimeout(newGameDraftTimer);await persist();await writes;const archive=await collectFullArchive();await persist();await writes;const value={...snapshot(),archive};parseBackup(backup(value));return value;}
+    await flushBackupEditors();await inputAutoSave.flush();await newGameAutoSave.flush();if(inputAutoSave.error.value||newGameAutoSave.error.value)throw Error(inputAutoSave.error.value||newGameAutoSave.error.value);if(transferBlocked())throw Error('当前任务状态已改变，请重试备份。');backupWorking.value=true;
+    try{await flushInputDrafts();await persist();await writes;const archive=await collectFullArchive();await persist();await writes;const value={...snapshot(),archive};parseBackup(backup(value));return value;}
     finally{backupWorking.value=false;}
   }
   function downloadWorkspace(value:Snapshot){download(`群星共振-完整备份-${new Date().toISOString().slice(0,10)}.json`,backup(value));notice.value='完整备份已下载，包含人设档案与终端记录，不包含 Key 和运行日志。';}
@@ -842,7 +877,7 @@ if(event.diagnostic.code==='STATE_AUX_RETAINED')notice.value='MVU 副接口未�
   async function undoCloudRestore(){const saved=await repository.readCloudRecovery('workspace');if(!saved)throw Error('没有覆盖前的本地备份。');return replaceCloudWorkspace(saved,false);}
   async function replaceCloudWorkspace(incoming:Snapshot,preserveMedia:boolean,mode:'replace'|'merge'='replace',keepApis=true){
     if(transferBlocked())throw Error('请先等待或停止当前任务，再恢复备份。');
-    await flushBackupEditors();if(transferBlocked())throw Error('当前任务状态已改变，请重试恢复。');backupWorking.value=true;
+    await flushBackupEditors();await inputAutoSave.flush();await newGameAutoSave.flush();if(inputAutoSave.error.value||newGameAutoSave.error.value)throw Error(inputAutoSave.error.value||newGameAutoSave.error.value);if(transferBlocked())throw Error('当前任务状态已改变，请重试恢复。');backupWorking.value=true;
     let release:(()=>Promise<void>)|undefined,undo:(()=>Promise<void>)|undefined,beforeArchive:Snapshot['archive'],prepared=false;const oldDraft=copy(newGameDraft),wasInterrupted=restoreInterrupted.value;
     try{
       release=await repository.lockRestore();await persist();await writes;
@@ -876,7 +911,7 @@ if(event.diagnostic.code==='STATE_AUX_RETAINED')notice.value='MVU 副接口未�
   function duplicatePresetSet(){if(busy.value||backupWorking.value)return;const sourcePreset=currentPreset.value;const rules=copy((preferences.regexRules||[]).filter(r=>r.setId===sourcePreset));const rows=copy(presetEntries.value),params=copy(presetParameters.value),id=uid(),name=(presetSets.value.find(s=>s.id===currentPreset.value)?.name||'预设')+'（副本）';preferences.presets.push(...rows.map(p=>({...p,id:uid(),setId:id,setName:name})));(preferences.presetParameters||={})[id]=params;(preferences.presetOutputParsing||={})[id]=presetOutputParsing(preferences,sourcePreset);(preferences.regexRules||=[]).push(...rules.map(r=>({...r,id:uid(),setId:id})));preferences.activePreset=id;}
   function removePresetEntry(id:string){if(busy.value||backupWorking.value)return;const p=presetEntries.value.find(p=>p.id===id);if(!p||pinnedPromptIds.includes(p.identifier||''))return;preferences.presets=preferences.presets.filter(p=>p.id!==id);}
   void boot();
-  return {previewMemoryInjection,terminalLifecycleEpoch,commitConfiguration,saveTerminal,saveEditorDraft,readEditorDraft,flushInputDrafts,inputDraftStatus,inputDraftError,retryTerminalFollowup,retryTerminalJob,terminalEpoch,runTerminalStage,setTerminalEnabled,setTerminalOrder,stopTerminal,terminalCapability,terminalProfile,terminalIssues,terminalConfigured,terminalOrder,terminalFollowupStatus:(index:number)=>active.value?terminalFollowupJob(active.value,index):undefined,restoreInterrupted,backupWorking,createCloudWorkspaceBackup,saveCurrentCloudBackup,restoreCloudSave,undoCloudRestore,storageError,terminalBusy,repairReport,replayWarnings,reviseMemoryRecord,migrationPreview,activateMemoryLedger,useLegacyMemory,restoreMemoryRevision,useMainForAll,storageStatus,developerTraces,memoryEntries,memoryNeedsRepair,chatRoundCount,effectiveMemoryCount,missingVectorCount,exportApiConfiguration,importApiConfiguration,hideFloors,formatErrors,...lorebooks,worldbookRuntimeWarnings,worldbookRuntimeDiagnostics,retryMemory,pendingMemoryCount,stopMemory,vectorStatus,retryForumReply,pendingRandomEvent,decideRandomEvent,workingForumReply,forumReplyPost,forumReplyError,stopForumReply,settingsTab,deleteSession,deletingSessionId,preferences,sessions,sessionId,panel,credentials,loading,authorized,busy,workingMemory,newGameDraft,workingPersona,creatingGame,personaNotice,resetNewGameDraft,assistPersona,assistPersonaDraft,stopPersona,notice,problem,input,lastSaved,active,state,memories,forum,theaters,presetEntries,presetSets,currentPreset,presetParameters,duplicatePresetSet,removePresetEntry,movePresetTo,presetWarnings,addPresetSet,addPresetEntry,removePresetSet,localService,rememberApiKeys,setRememberApiKeys,clearApiKeys,connectionReady,connectProfile,fetchModels,testProfile,generationPhase,generationStarted,auxiliaryProfiles,storyProfile,summaryProfile,personaProfile,apiSelectable,apiIssues,apiReady,configuringApis,continuationAttempt,repairingState,confirmAllApis,ensureApiConfiguration,enterStory,moveAuxiliary,canContinue,terminalEnabled,authorize,create,open,home,stop,generate,repairState:(index:number)=>generate(undefined,index,true,true),changeVariant,rewind,withdraw,edit,savePersona,loadPlace,toggleForumLike,replyToForum,saveMemory,removeMemory,indexMemories,searchMemory,indexTerminalNotes,scopedRecall:async(session:Session,text:string,audience:string[],trace?:(value:RecallTrace)=>void)=>terminalCapability.value?recall(session,text,session.turns.length,true,trace,audience):[],exportBackup,importBackup,exportBook,addProfile,removeProfile,importPreset,exportPreset,movePreset,save:safePersist};
+  return {newGameAutoSave,workingOpening,openingNotice,openingError,assistOpening,stopOpening,previewMemoryInjection,terminalLifecycleEpoch,commitConfiguration,saveTerminal,saveEditorDraft,readEditorDraft,flushInputDrafts,inputDraftStatus,inputDraftError,retryTerminalFollowup,retryTerminalJob,terminalEpoch,runTerminalStage,setTerminalEnabled,setTerminalOrder,stopTerminal,terminalCapability,terminalProfile,terminalIssues,terminalConfigured,terminalOrder,terminalFollowupStatus:(index:number)=>active.value?terminalFollowupJob(active.value,index):undefined,restoreInterrupted,backupWorking,createCloudWorkspaceBackup,saveCurrentCloudBackup,restoreCloudSave,undoCloudRestore,storageError,terminalBusy,repairReport,replayWarnings,reviseMemoryRecord,migrationPreview,activateMemoryLedger,useLegacyMemory,restoreMemoryRevision,useMainForAll,storageStatus,developerTraces,memoryEntries,memoryNeedsRepair,chatRoundCount,effectiveMemoryCount,missingVectorCount,exportApiConfiguration,importApiConfiguration,hideFloors,formatErrors,...lorebooks,worldbookRuntimeWarnings,worldbookRuntimeDiagnostics,retryMemory,pendingMemoryCount,stopMemory,vectorStatus,retryForumReply,pendingRandomEvent,decideRandomEvent,workingForumReply,forumReplyPost,forumReplyError,stopForumReply,settingsTab,deleteSession,deletingSessionId,preferences,sessions,sessionId,panel,credentials,loading,authorized,busy,workingMemory,newGameDraft,workingPersona,creatingGame,personaNotice,resetNewGameDraft,assistPersona,assistPersonaDraft,stopPersona,notice,problem,input,lastSaved,active,state,memories,forum,theaters,presetEntries,presetSets,currentPreset,presetParameters,duplicatePresetSet,removePresetEntry,movePresetTo,presetWarnings,addPresetSet,addPresetEntry,removePresetSet,localService,rememberApiKeys,setRememberApiKeys,clearApiKeys,connectionReady,connectProfile,fetchModels,testProfile,generationPhase,generationStarted,auxiliaryProfiles,storyProfile,summaryProfile,personaProfile,apiSelectable,apiIssues,apiReady,configuringApis,continuationAttempt,repairingState,confirmAllApis,ensureApiConfiguration,enterStory,moveAuxiliary,canContinue,terminalEnabled,authorize,create,open,home,stop,generate,repairState:(index:number)=>generate(undefined,index,true,true),changeVariant,rewind,withdraw,edit,savePersona,loadPlace,toggleForumLike,replyToForum,saveMemory,removeMemory,indexMemories,searchMemory,indexTerminalNotes,scopedRecall:async(session:Session,text:string,audience:string[],trace?:(value:RecallTrace)=>void)=>terminalCapability.value?recall(session,text,session.turns.length,true,trace,audience):[],exportBackup,importBackup,exportBook,addProfile,removeProfile,importPreset,exportPreset,movePreset,save:safePersist};
 }
 export type Workspace = ReturnType<typeof useWorkspace>;
 export type ViewModel = UnwrapNestedRefs<Workspace>;

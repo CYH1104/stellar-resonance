@@ -1,6 +1,6 @@
 import {safeLogText} from '../domain/logText';
 import {MODEL_REQUEST_TIMEOUT_MS} from '../domain/requestTimeout';
-const tasks:Record<string,string>={generate:'剧情生成',persona:'人设生成',memory:'记忆整理',embeddings:'向量模型',utility:'辅助生成','forum-reply':'论坛回复','random-event':'随机事件',models:'获取模型',probe:'连接测试',connection:'接口配置'};
+const tasks:Record<string,string>={generate:'剧情生成',persona:'人设生成',opening:'开场白生成',memory:'记忆整理',embeddings:'向量模型',utility:'辅助生成','forum-reply':'论坛回复','random-event':'随机事件',models:'获取模型',probe:'连接测试',connection:'接口配置'};
 export const taskLabel=(path:string)=>tasks[path]||'本机后台请求';
 export interface HttpFailure{status?:number;upstreamStatus?:number;providerStatus?:number;code?:string;providerCode?:string;upstreamMessage?:string;task:string;message:string;}
 let httpFailureSink:((failure:HttpFailure)=>string|undefined)|undefined;
