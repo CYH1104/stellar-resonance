@@ -6,6 +6,7 @@ import {liarPlan,parseLiarResult} from './liar-dice.mjs';
 import {modelError} from './ai.mjs';
 import {newDynamicActor} from '../src/domain/dynamicActors.ts';
 import {stripReasoning,scrubModelData} from '../src/domain/reasoning.ts';
+import {withoutNpcProfiles,appendLocalNpcContext} from './local-npc-context.mjs';
 import {appendTerminalCharacterContext} from './terminal-character-context.mjs';
 import {personaDescription} from './participants.mjs';
 
@@ -48,11 +49,12 @@ const instructions={
 
 /** Independent terminal request. Never imports personal-terminal, avoiding a dispatch cycle. */
 export function partyPlan(card,data,privateBooks=[]){
- if(['party-mahjong-style','party-settlement'].includes(data?.task))return scoredGamePlan(card,data,privateBooks);
- if(data?.task==='party-landlord-style')return landlordProfilePlan(card,data,privateBooks);
-  if(data?.task==='party-eleven-batch')return elevenBatchPlan(card,data,privateBooks);
- if(['party-liar-turn','party-liar-reply'].includes(data.task))return liarPlan(card,data,privateBooks);
- const plan=partyPlanWithinContext(card,data),ids=plan.dialogueIds||plan.ids;const augmented=appendTerminalCharacterContext({...plan,ids},card,{...data,actorIds:ids},privateBooks);return {...augmented,ids:plan.ids};
+ const safe=withoutNpcProfiles(data),special=planner=>appendLocalNpcContext(planner(card,safe,privateBooks),card,data);
+ if(['party-mahjong-style','party-settlement'].includes(data?.task))return special(scoredGamePlan);
+ if(data?.task==='party-landlord-style')return special(landlordProfilePlan);
+  if(data?.task==='party-eleven-batch')return special(elevenBatchPlan);
+ if(['party-liar-turn','party-liar-reply'].includes(data.task))return special(liarPlan);
+ const plan=partyPlanWithinContext(card,withoutNpcProfiles(data)),ids=plan.dialogueIds||plan.ids;const augmented=appendTerminalCharacterContext({...plan,ids},card,{...data,actorIds:ids},privateBooks);return {...augmented,ids:plan.ids};
 }
 function partyPlanWithinContext(card,data){
  try{

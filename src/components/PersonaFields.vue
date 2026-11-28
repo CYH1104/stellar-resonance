@@ -6,7 +6,7 @@ import AutoTextarea from './AutoTextarea.vue';
 import ChoiceChips from './ChoiceChips.vue';
 import {readPersonaExtra,writePersonaExtra,personaNotes,writePersonaNotes,type ExtraLabel} from '../domain/personaExtras';
 const model=defineModel<Persona>({required:true});
-defineProps<{disabled?:boolean}>();
+withDefaults(defineProps<{disabled?:boolean;subject?:string}>(),{subject:'玩家'});
 const extra=(label:ExtraLabel)=>computed({get:()=>readPersonaExtra(model.value.other,label),set:(value:string)=>{model.value.other=writePersonaExtra(model.value.other,label,value);}});
 const pheromone=extra('信息素');
 const spiritLevel=computed({get:()=>model.value.mentalPowerLevel||readPersonaExtra(model.value.other,'精神力等级'),set:(value:string)=>{model.value.mentalPowerLevel=value;model.value.other=writePersonaExtra(model.value.other,'精神力等级','');}});
@@ -18,9 +18,9 @@ const customText=computed({get:()=>[model.value.rawText,...Object.entries(freeFi
 const departments=['领航者 · 星舰指挥与战略系','破军 · 机甲驾驶与近地作战系','织网者 · 信息工程与电子战系','基石 · 后勤与战略支援系','银铃 · 外交与星际文化系'];
 </script>
 <template>      <fieldset class="persona-fields" :disabled="disabled">
-        <legend class="sr-only">玩家人设</legend>
+        <legend class="sr-only">{{subject}}人设</legend>
         <label class="file-wide">编辑模式<select v-model="mode"><option value="form">人设表单模式</option><option value="custom">人设表单自定义模式</option></select></label>
-        <label>姓名（必填）<AutoTextarea rows="1" v-model="model.name" required autocomplete="off" placeholder="请输入玩家姓名" /></label>
+        <label>姓名（必填）<AutoTextarea rows="1" v-model="model.name" required autocomplete="off" :placeholder="'请输入'+subject+'姓名'" /></label>
         <div class="file-field"><label>第一性别<AutoTextarea rows="1" v-model="model.primaryGender" list="primary-genders" placeholder="可留空，也可自行填写" /></label><ChoiceChips v-if="mode==='form'" v-model="model.primaryGender" :options="['男','女']" label="第一性别快捷选项" /></div>
         <div class="file-field"><label>第二性别<AutoTextarea rows="1" v-model="model.secondaryGender" list="secondary-genders" placeholder="可留空，也可自行填写" /></label><ChoiceChips v-if="mode==='form'" v-model="model.secondaryGender" :options="['Alpha','Beta','Omega']" label="第二性别快捷选项" /></div>
         <label v-if="mode==='form'">信息素<AutoTextarea rows="1" v-model="pheromone" placeholder="例如：冷杉混雪松" /></label>
@@ -35,7 +35,7 @@ const departments=['领航者 · 星舰指挥与战略系','破军 · 机甲驾�
         <label>性格<AutoTextarea v-model="model.personality" rows="2" /></label>
         <label class="file-wide">背景<AutoTextarea v-model="model.background" rows="3" /></label>
         <label v-if="model.rawText" class="file-wide">原文人设<AutoTextarea v-model="model.rawText" rows="8" /></label>
-        <label>同人文配对偏好<select v-model="model.pairingPreference"><option value="">按明确人设判断／暂未指定</option><option value="BL-攻">BL · user 为攻</option><option value="BL-受">BL · user 为受</option><option value="BG">BG</option><option value="GB">GB</option></select></label>
+        <label>同人文配对偏好<select v-model="model.pairingPreference"><option value="">按明确人设判断／暂未指定</option><option value="BL-攻">BL · {{subject==='NPC'?'NPC':'user'}} 为攻</option><option value="BL-受">BL · {{subject==='NPC'?'NPC':'user'}} 为受</option><option value="BG">BG</option><option value="GB">GB</option></select></label>
         <label class="file-wide">其他<AutoTextarea v-model="notes" rows="3" placeholder="其他想补充的设定、关系或偏好，可留空" /></label>
         </template>
         <label v-else class="file-wide">自定义人设<AutoTextarea v-model="customText" rows="10" placeholder="除上方状态栏资料外，所有人设自由写在这里，包括异能、外貌、性格、背景、关系网、精神体细节和偏好，无需分项填写。" /></label>

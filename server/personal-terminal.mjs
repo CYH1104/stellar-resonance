@@ -1,3 +1,4 @@
+import {withoutNpcProfiles} from './local-npc-context.mjs';
 import {gameRecruitmentPlan,parseGameRecruitmentResult} from './game-recruitment.mjs';
 import {werewolfPlan,parseWerewolfResult} from './werewolf.mjs';
 import {validateGameDialogue} from '../src/domain/gameDialogue.ts';
@@ -40,10 +41,10 @@ const instructions={
 };
 export function terminalActors(card,state){const actors=[...card.characters];if(state?.characters!==undefined){if(!Array.isArray(state.characters)||state.characters.length>300)throw modelError(400,'INVALID_TERMINAL_REQUEST');for(const a of state.characters)if(!actors.some(c=>c.id===a?.id)){try{actors.push(newDynamicActor(a));}catch{throw modelError(400,'INVALID_TERMINAL_REQUEST');}}}return actors;}
 export function terminalPlan(card,data,privateBooks=[]){
- if(typeof data?.task==='string'&&data.task.startsWith('game-friends-'))return gameRecruitmentPlan(card,data);
- if(typeof data?.task==='string'&&data.task.startsWith('werewolf-'))return werewolfPlan(card,data);
+ if(typeof data?.task==='string'&&data.task.startsWith('game-friends-'))return gameRecruitmentPlan(card,withoutNpcProfiles(data));
+ if(typeof data?.task==='string'&&data.task.startsWith('werewolf-'))return werewolfPlan(card,withoutNpcProfiles(data));
  if(typeof data?.task==='string'&&data.task.startsWith('party-'))return partyPlan(card,data,privateBooks);
- return appendTerminalCharacterContext(terminalPlanWithinContext(card,data),card,data,privateBooks);
+ return appendTerminalCharacterContext(terminalPlanWithinContext(card,withoutNpcProfiles(data)),card,data,privateBooks);
 }
 function terminalPlanWithinContext(card,data){
  const roster=terminalActors(card,data.context?.state);

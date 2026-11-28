@@ -1,3 +1,4 @@
+import {localNpcReferences} from './local-npc-context.mjs';
 import {activeWorldEntries} from './editor-store.mjs';
 import {resolveWorldbooks} from '../src/domain/worldbooks.ts';
 
@@ -79,7 +80,7 @@ export function appendTerminalCharacterContext(plan,card,data,privateBooks=[]){
  }
  // Anonymous commands carry no names, lore or player profile; only the issuing actor's non-identifying gender facts.
  if(!anonymous){
-  const references=[];
+  const references=localNpcReferences(data,card,roster,targets);
   for(const entry of activeLore(card,data,privateBooks,roster,targets))references.push(...selectTerminalLore(entry.content,roster,targets,{hint:entry.hint}));
   for(const actor of roster.filter(c=>targets.includes(c.id)))if(actor.hiddenPrompt)references.push(...selectTerminalLore(actor.hiddenPrompt,roster,[actor.id],{hint:actor.id,global:false}));
   // Exact server references only. In eleven, no caller profile rawText, state notes, memory or hidden card context enters here.

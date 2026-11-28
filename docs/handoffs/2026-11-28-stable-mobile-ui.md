@@ -24,4 +24,12 @@
 
 ## 发布状态
 
-待本轮带校验与回退的8807前端热更新；发布前核对9000来源与8807入口，备份旧入口及模板，保留旧哈希资源。发布后在此补充收据，不把“构建成功”当成“上线成功”。
+用户确认后已成功推送 main（04aca4d48d80e626bd3682bff44cbba55da94e12）及稳定 UI 分支（0784b75c4c4589a85c95877ba620496fdc63e1fc），并完成 8807 前端热更新。
+
+- 稳定 release：3186c22b4b14d340，PID：2239222；无进程重启。
+- index SHA256：d69019f8baf0be78af32bd87a44e34fb57746f0959d7a17f59995d2288d90051。
+- 发布时39个新 JS/CSS 资源 HTTP 验证通过；公网验证8807累计100个 JS/CSS、9000全部40个资源哈希一致。
+- 备份：/home/ubuntu/.stellar-resonance-backups/stable-mobile-ui-20261128-t44ymh5d。
+- 9000 的 release、PID、instance、入口及资源保持原状；服务器朋友工作目录未改。
+- 首次发布被6个仅换行符差异的同名静态资源挡住，未写入口；候选资源对齐服务器已有字节后重新完整验证并发布。
+- 本地收据：.integration/ui-sync-20261128/receipt.json、public-verification.json。此前审批超时只是历史尝试，此次成功已替代未发布状态。

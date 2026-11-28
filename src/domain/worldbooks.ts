@@ -1,3 +1,4 @@
+import {npcProfileFromExtra} from './npcProfile.ts';
 /** Declarative lorebook data. Extension scripts are never executed. */
 export interface LoreScope {mode:'global'|'characters';characterIds:string[]}
 export interface WorldEntry {
@@ -54,17 +55,18 @@ export function newWorldbook(id:string=crypto.randomUUID()):Worldbook {
 export function cleanWorldEntry(value:unknown):WorldEntry {
   if(!object(value))fail('世界书条目格式不正确');const v=value as Record<string,any>;
   const role=v.role??'system';if(!['system','user','assistant'].includes(role))fail('世界书消息角色不正确');
-  readExtra(v.extra);
+  readExtra(v.extra);npcProfileFromExtra(v.extra);
   return {id:str(v.id,128),title:str(v.title,500),content:str(v.content,200000),keys:keys(v.keys),secondaryKeys:keys(v.secondaryKeys),enabled:bool(v.enabled,true),constant:bool(v.constant),selective:bool(v.selective,true),logic:integer(v.logic,0,0,3),order:num(v.order,100,-100000,100000),position:integer(v.position,1,0,7),depth:integer(v.depth,4,0,1000),role,scanDepth:v.scanDepth===null||v.scanDepth===undefined?null:integer(v.scanDepth,2,0,1000),caseSensitive:nullableBool(v.caseSensitive),wholeWords:nullableBool(v.wholeWords),probability:num(v.probability,100,0,100),useProbability:bool(v.useProbability,true),excludeRecursion:bool(v.excludeRecursion),preventRecursion:bool(v.preventRecursion),delayUntilRecursion:integer(v.delayUntilRecursion,0,0,20),extra:str(v.extra,WORLD_FILE_LIMIT,'{}'),scope:cleanScope(v.scope)};
 }
 export function cleanWorldbooks(value:unknown):Worldbook[] {
   if(value===undefined)return [];
   if(!Array.isArray(value)||value.length>40)fail('世界书最多保存 40 份');
-  const ids=new Set<string>();let total=0;
+  const ids=new Set<string>(),npcVersions=new Map<string,string>();let total=0;
   return (value as unknown[]).map(raw=>{
     if(!object(raw)||!Array.isArray(raw.entries)||raw.entries.length>10000)fail('世界书条目格式不正确或超过 10000 条');
     const v=raw as Worldbook;readExtra(v.extra);const id=str(v.id,128);if(!id||ids.has(id))fail('世界书标识重复或为空');ids.add(id);
     const entries=v.entries.map(cleanWorldEntry),entryIds=new Set(entries.map(e=>e.id));if(entryIds.size!==entries.length||entryIds.has(''))fail('世界书条目标识重复或为空');
+    for(const entry of entries){const npc=npcProfileFromExtra(entry.extra);if(!npc)continue;const value=JSON.stringify(npc.persona),previous=npcVersions.get(npc.id);if(previous!==undefined&&previous!==value)fail('同一 NPC 存在不同版本，请先导出备份并解决世界书冲突：'+npc.persona.name);npcVersions.set(npc.id,value);}
     const book:Worldbook={id,name:str(v.name,200,'未命名世界书'),entries,scanDepth:integer(v.scanDepth,2,0,1000),recursive:bool(v.recursive),caseSensitive:bool(v.caseSensitive),wholeWords:bool(v.wholeWords),budget:integer(v.budget,30000,100,100000),extra:str(v.extra,WORLD_FILE_LIMIT,'{}'),scope:cleanScope(v.scope)};
     total+=JSON.stringify(book).length;if(total>12*1024*1024)fail('本地世界书总大小超过 12MB，请分别导出后精简');return book;
   });
