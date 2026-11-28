@@ -1,4 +1,4 @@
-import {npcRequestProfiles} from '../domain/npcWorldbooks';
+import {npcRequestProfiles,npcTerminalActors} from '../domain/npcWorldbooks';
 import {storyMemoryInjection,terminalMemoryInjection} from '../domain/memoryInjection';
 import {orderedMemoryRecords,latestCommitmentEntries,currentCommitmentProjection} from '../domain/memoryCommitments';
 import {presetOutputParsing} from '../domain/outputParsing';
@@ -406,7 +406,8 @@ export function useWorkspace() {
       await persist();
       const state=stateAt(session,boundary);
       const contacts=session.terminal?.contacts||[];
-      const characters=[...(state.characters||[]),...contacts.filter(c=>!(state.characters||[]).some(a=>a.id===c.id))];
+      const knownIds=new Set([...(state.characters||[]),...contacts].map(a=>a.id));
+      const characters=npcTerminalActors(preferences.worldbooks||[],state.characters||[],contacts).filter(a=>knownIds.has(a.id));
       const actorIds=[...new Set(characters.map(a=>a.id).filter(id=>id!=='player'))];
       const stageMode=socialOnly?'story-first':mode;
       const batch=await http.terminal({task:'main-auto',sessionId:session.id,turnId:turn.id,mode:stageMode,actorIds,input:turn.input.slice(0,2000),persona:copy(session.persona),context:{npcProfiles:npcRequestProfiles(preferences.worldbooks||[],actorIds),state:{characters,player:state.player},mainContext:planned.context,story:terminalStoryExcerpt(stageMode==='story-first'?variant?.text||'':'',16000),allowSocial:planned.plan.social}},p,apiKey,connection.signal) as import('../domain/terminalMain').TerminalMainBatch;
