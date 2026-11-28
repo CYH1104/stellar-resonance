@@ -53,6 +53,8 @@ export function cleanBackupArchive(v:unknown):BackupArchive{
 export function remapBackupArchive(source:BackupArchive,sessionIds:Map<string,string>):BackupArchive{
  const next=cleanBackupArchive(source);
  if(next.editorDrafts)next.editorDrafts=Object.fromEntries(Object.entries(next.editorDrafts).flatMap(([key,text])=>{if(!key.startsWith('session-persona:'))return [[key,text]];const mapped=sessionIds.get(key.slice('session-persona:'.length));return mapped?[['session-persona:'+mapped,text]]:[];}));
+ const npcText=next.editorDrafts?.['npc-generator'];
+ if(npcText){const npc=cleanNpcDraft(JSON.parse(npcText));if(npc.references?.userPersonaId.startsWith('session/')){const mapped=sessionIds.get(npc.references.userPersonaId.slice(8));npc.references.userPersonaId=mapped?'session/'+mapped:'';next.editorDrafts!['npc-generator']=JSON.stringify(npc);}}
  const remap=(p:BackupPersona)=>{if(p.sourceSessionIds)p.sourceSessionIds=p.sourceSessionIds.flatMap(id=>sessionIds.has(id)?[sessionIds.get(id)!]:[]);};
  next.personas?.forEach(remap);if(next.draft)remap(next.draft);
  if(next.hiddenPersonaSessionIds)next.hiddenPersonaSessionIds=next.hiddenPersonaSessionIds.flatMap(id=>sessionIds.has(id)?[sessionIds.get(id)!]:[]);

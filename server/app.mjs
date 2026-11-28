@@ -27,6 +27,7 @@ import { createServer } from 'node:http';
 import { readFile, realpath } from 'node:fs/promises';
 import { createHash, randomBytes } from 'node:crypto';
 import { resolve, extname, sep } from 'node:path';
+import {completeNpcPersona} from './npc-persona.mjs';
 import { buildMessages, buildPersonaMessages, parsePersonaResult, completionChunks, endpoint, modelError, openCompletion } from './ai.mjs';
 import { normalizePersona } from '../src/domain/persona.ts';
 import {publicActor,mentalPowerLevelOf,identityOf,abilityOf} from './card.mjs';
@@ -232,12 +233,12 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
         }
         if(path==='/api/new-game'){json(response,200,createGame(data,source));return;}
         if(path==='/api/persona'){
-          const selected=await connection(current,data),messages=buildPersonaMessages(source,data.wish,data.draft);
+          const selected=await connection(current,data),messages=buildPersonaMessages(source,data.wish,data.draft,data.npcGeneration);
           const controller=new AbortController();response.on('close',()=>controller.abort());
           const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]);
           const upstream=await openCompletion({connection:selected,key:data.key,profile:data.profile,messages,signal,fetchImpl});
-          let content='';for await(const chunk of completionChunks(upstream,{signal})){signal.throwIfAborted();content+=chunk;if(content.length>16000)throw modelError(502,'INVALID_PERSONA_RESULT');}
-          signal.throwIfAborted();json(response,200,{persona:parsePersonaResult(content)});return;
+          let content='';for await(const chunk of completionChunks(upstream,{signal})){signal.throwIfAborted();content+=chunk;if(content.length>(data.npcGeneration?32000:16000))throw modelError(502,'INVALID_PERSONA_RESULT');}
+          signal.throwIfAborted();const generated=parsePersonaResult(content);json(response,200,{persona:data.npcGeneration?completeNpcPersona(data.draft,generated):generated});return;
         }
         if(path==='/api/place'){const place=source.places.find(p=>p.id===data.id);if(!place)throw modelError(404,'PLACE_NOT_FOUND');json(response,200,{id:place.id,name:place.name,description:place.intro||place.note});return;}
         if(path==='/api/generate'){
@@ -326,7 +327,7 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
       const validStatus=Number.isInteger(failure.status)&&failure.status>=400&&failure.status<=599;
       const status=validStatus?failure.status:500;
       const code=validStatus&&typeof failure.code==='string'&&failure.code?failure.code:'SERVER_ERROR';
-      json(response,status,{code,...completionFailureFields(failure),...(typeof failure.raw==='string'?{raw:failure.raw.slice(0,48000)}:{}),...(code.startsWith('CLOUD_')&&typeof failure.cloudDetail==='string'?{cloudDetail:failure.cloudDetail}:{}),...(code.startsWith('CLOUD_')&&typeof failure.cloudStep==='string'?{cloudStep:failure.cloudStep}:{})});
+      json(response,status,{code,...(code==='INCOMPLETE_NPC_PERSONA'&&Array.isArray(failure.missingNpcFields)?{missingNpcFields:failure.missingNpcFields}:{}),...completionFailureFields(failure),...(typeof failure.raw==='string'?{raw:failure.raw.slice(0,48000)}:{}),...(code.startsWith('CLOUD_')&&typeof failure.cloudDetail==='string'?{cloudDetail:failure.cloudDetail}:{}),...(code.startsWith('CLOUD_')&&typeof failure.cloudStep==='string'?{cloudStep:failure.cloudStep}:{})});
     }
   }));
   let accountsClosed=false;const closeAccounts=()=>{if(!accountsClosed){accountsClosed=true;accounts?.close();}};

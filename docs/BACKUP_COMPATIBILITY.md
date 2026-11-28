@@ -56,3 +56,10 @@ archive 包含独立人设、完整人设文字、备注、备忘录、编辑草
 ## NPC 生成器
 
 NPC 资料通过世界书条目的 `extra.extensions.academy_npc` 保存，版本为1，草稿通过现有 `editorDrafts['npc-generator']` 保存。完整本地和云端备份均包含NPC世界书、草稿、终端联系人及好友记录；追加导入重绑世界书/存档ID，NPC自身ID保持关联。未知版本、冲突NPC身份在写入前拒绝。完整采集显式写入空editorDrafts对象，覆盖恢复可恢复“没有草稿”的状态；旧文件缺少editorDrafts字段仍保留本地草稿。回归覆盖实际导出、上传、拉取覆盖、追加导入、恢复副本、写入失败及跨页面冲突，见tests/npc-generator.test.ts和tests/backup-archive.test.ts。
+
+
+### 2026-11-29 NPC 参考选项与详细人设
+
+现有 version=1 的 `editorDrafts['npc-generator']` 新增可选 `references`，包含 `userPersonaId`、`worldbooks`、`preset`。继续经过完整备份采集、实际本地导出、云端上传、导入、云端拉取覆盖和覆盖前恢复副本；没有另建数据库或 localStorage。追加导入时 `session/<id>` 参考按存档ID映射，未找到来源则清空选择。普通人设档案ID保留。测试覆盖实际备份流程、缺省旧字段、非法字段拒绝、追加重绑、写入失败回退和跨页面修改保护。
+
+旧草稿没有 references 时继续读取，默认不参考 user、参考世界书、不参考预设。未升级客户端会拒绝新字段，不能静默剥离字段导入。NPC正文仍在既有 academy_npc 世界书扩展，全部详细表单及「其他」按原保存上限往返。新功能当前仅本地验证，发布状态见 [详细人设交接](handoffs/2026-11-29-npc-generator-details.md)。

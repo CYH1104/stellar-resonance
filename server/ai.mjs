@@ -1,3 +1,4 @@
+import {buildNpcPersonaMessages} from './npc-persona.mjs';
 import {rememberCompletionErrorContext,upstreamErrorDetail} from './upstream-error-detail.mjs';
 import {outputParsingTags} from '../src/domain/outputParsing.ts';
 import {cleanSceneSnapshot} from '../src/domain/storyScene.ts';
@@ -56,7 +57,8 @@ export const DONE = '<done>';
 export const modelError = (status, code) => Object.assign(new Error(code), { status, code });
 const text = (value, max, required=false) => typeof value==='string' && value.length<=max && (!required||!!value.trim());
 
-export function buildPersonaMessages(card,wish,draft){
+export function buildPersonaMessages(card,wish,draft,options){
+  if(options!==undefined)return buildNpcPersonaMessages(card,wish,draft,options);
   if(!text(wish,3000,true))throw modelError(400,'INVALID_PERSONA_WISH');
   let current;try{current=normalizePersona(draft,false);}catch{throw modelError(400,'INVALID_PERSONA');}
   return [{role:'system',content:internalPrompt("ai.1")+'\n信息素填写协议：在 other 字符串中使用独立一行“信息素：具体气味或设定”。已有信息素必须原样保留；未填写时，根据用户愿望、第二性别和世界观补全适合的信息素。Beta 或明确无信息素的人设应遵守世界观，可写“信息素：无”，不要强行添加气味；适用规则不明确则留空。不得覆盖玩家其他设定，不得将信息素写成精神体或异能；不要新增 pheromone 等 JSON 字段。'},

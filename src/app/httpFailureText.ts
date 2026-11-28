@@ -6,7 +6,8 @@ function status(f:HttpFailure){if(valid(f.upstreamStatus))return {value:f.upstre
 export function httpFailureNotice(f:HttpFailure):{message:string;key:string}|undefined{
  const s=status(f),message=f.upstreamMessage?.trim(),code=f.providerCode||f.code||'';if(!s&&!message&&!f.providerCode)return;
  const origin=upstream(f)?'上游模型服务':'本机后台',reason=s?reasons[s.value]||'请求失败':'';
- const description=[s?s.label+s.value:'',f.task,origin+(!message?reason:''),f.providerCode&&f.providerCode!==String(s?.value)?'模型错误码：'+f.providerCode:'',message||''].filter(Boolean).join(' · ');
+ const npcDetail=!upstream(f)&&/^(?:INVALID_NPC_REFERENCES|NPC_REFERENCES_TOO_LARGE|INCOMPLETE_NPC_PERSONA|NPC_PERSONA_TOO_LARGE)$/.test(code)?f.message.split('\n')[0].trim():'';
+ const description=[s?s.label+s.value:'',f.task,origin+(!message?reason:''),f.providerCode&&f.providerCode!==String(s?.value)?'模型错误码：'+f.providerCode:'',message||npcDetail||''].filter(Boolean).join(' · ');
  return {message:description,key:`http:${origin}:${s?.value??'none'}:${f.task}:${code}:${message||''}`};
 }
 export function httpFailureLog(f:HttpFailure){const notice=httpFailureNotice(f);if(!notice)return '';return 'HTTP 错误：'+notice.message+(f.message&&f.message!==f.upstreamMessage?' · '+f.message:'');}

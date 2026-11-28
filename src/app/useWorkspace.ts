@@ -106,7 +106,7 @@ export function useWorkspace() {
   let personaController:AbortController|undefined;
   function resetNewGameDraft(){if(workingPersona.value||creatingGame.value)return;Object.assign(newGameDraft,{title:defaultJourneyName(sessions.value.map(s=>s.name)),opening:'',wish:'',persona:blankPersona()});personaNotice.value='';}
   function stopPersona(){personaController?.abort();}
-  async function assistPersonaDraft(wish:string,draft:Persona):Promise<Persona|undefined>{
+  async function assistPersonaDraft(wish:string,draft:Persona,npcGeneration?:import('../domain/npcGeneration').NpcGenerationContext):Promise<Persona|undefined>{
     if(workingPersona.value||creatingGame.value||busy.value||backupWorking.value)return;
     if(!wish.trim()){problem.value='先写下人物描述，再点击 AI 帮我写。';return;}
     if(!localService.value){problem.value='AI 人设填写需要连接世界卡后台。';return;}
@@ -114,7 +114,7 @@ export function useWorkspace() {
     if(!ensureApiConfiguration())return;
     if(!connectionReady(p)||!key(p)){problem.value='请先在 API 设置确认人设接口，草稿会保留。';panel.value='settings';return;}
     workingPersona.value=true;problem.value='';personaNotice.value='AI 正在结合世界观补全人设…';personaController=new AbortController();
-    try{const result=await http.assistPersona(wish,copy(draft),copy(p),key(p),personaController.signal);personaController.signal.throwIfAborted();personaNotice.value='已补全空白栏位，原有内容保留。请检查后保存。';return result;}
+    try{const result=await http.assistPersona(wish,copy(draft),copy(p),key(p),personaController.signal,...(npcGeneration?[copy(npcGeneration)]:[]));personaController.signal.throwIfAborted();personaNotice.value='已补全空白栏位，原有内容保留。请检查后保存。';return result;}
     catch(e){personaNotice.value='现有表格已保留。';problem.value=personaController.signal.aborted?'已取消人设生成，表格未修改。':message(e);}
     finally{workingPersona.value=false;personaController=undefined;}
   }

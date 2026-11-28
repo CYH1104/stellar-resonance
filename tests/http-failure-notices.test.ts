@@ -88,3 +88,13 @@ describe('top notices',()=>{
   expect(notices).toHaveLength(0);
  });
 });
+
+
+it('keeps NPC missing-field details in the canonical notice without labelling local validation as an upstream error',async()=>{
+ vi.spyOn(globalThis,'fetch').mockResolvedValue(jsonResponse(502,{code:'INCOMPLETE_NPC_PERSONA',missingNpcFields:['精神体能力','其他／背景故事']}));
+ await expect(new HttpGateway().assistPersona('详细人物',{name:'原姓名'} as never,profile,'synthetic-key',new AbortController().signal)).rejects.toThrow('缺少：精神体能力、其他／背景故事');
+ expect(seen).toHaveLength(1);expect(seen[0]!.providerCode).toBeUndefined();
+ const notice=httpFailureNotice(seen[0]!)!;
+ expect(notice.message).toContain('AI 尚未填写完整 NPC 人设');expect(notice.message).toContain('缺少：精神体能力、其他／背景故事');
+ expect(notice.message).toContain('本机后台');expect(notice.message).not.toContain('上游模型服务');expect(notice.message).not.toContain('synthetic-key');expect(notice.message).not.toContain('model.example');
+});

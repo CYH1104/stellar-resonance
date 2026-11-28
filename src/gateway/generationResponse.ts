@@ -7,7 +7,7 @@ export interface UpstreamErrorDetails{upstreamStatus?:number;providerStatus?:num
 export function upstreamErrorDetails(value:unknown,secrets:string[]=[]):UpstreamErrorDetails{
  if(!object(value))return {};const nested=object(value.error)?value.error:undefined;
  const providerStatus=[value.providerStatus,nested?.status,nested?.status_code,nested?.code,value.status_code,value.status,value.code].map(errorStatus).find(status=>status!==undefined),upstream=errorStatus(value.upstreamStatus);
- const code=value.providerCode??nested?.code??nested?.type??((typeof value.code==='number'||typeof value.code==='string'&&!/^(?:UPSTREAM_|MODEL_|INVALID_|STATE_|PLAYER_|CHARACTER_|AUTO_)/.test(value.code))?value.code:undefined);
+ const code=value.providerCode??nested?.code??nested?.type??((typeof value.code==='number'||typeof value.code==='string'&&!/^(?:UPSTREAM_|MODEL_|INVALID_|STATE_|PLAYER_|CHARACTER_|AUTO_|NPC_|INCOMPLETE_NPC_)/.test(value.code))?value.code:undefined);
  const message=value.upstreamMessage??nested?.message??(typeof value.error==='string'?value.error:undefined)??value.message;
  const providerCode=typeof code==='string'||typeof code==='number'?safeLogText(String(code),secrets,200):undefined;
  const upstreamMessage=safeUpstreamMessage(message,secrets);
