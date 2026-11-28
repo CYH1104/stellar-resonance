@@ -19,6 +19,7 @@
     "invites": "node scripts/invites.mjs"
   },
   "dependencies": {
+    "@lucide/vue": "1.82.0",
     "@noble/ciphers": "2.1.1",
     "vue": "3.5.44"
   },
