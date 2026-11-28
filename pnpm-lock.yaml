@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@lucide/vue':
+        specifier: 1.82.0
+        version: 1.82.0(vue@3.5.44(typescript@5.9.3))
       '@noble/ciphers':
         specifier: 2.1.1
         version: 2.1.1
@@ -35,6 +38,11 @@ importers:
         version: 3.3.13(typescript@5.9.3)
 
 packages:
+
+  '@lucide/vue@1.82.0':
+    resolution: {integrity: sha512-Wd9UJqVTF1Q0RxEseQfD/46dBXLAgbRXdx1LI0XZTcoIWSAkjQRz7OC7b+fhl8t+tMwlH9U24WYLG6hX/zKO3Q==}
+    peerDependencies:
+      vue: '>=3.0.1'
 
   '@babel/helper-string-parser@7.29.7':
     resolution: {integrity: sha512-Pb5ijPrZ89GDH8223L4UP8i6QApWxs04RbPQJTeWDV0/keR2E36MeKnyr6LYmUUvqRRI+Iv87SuF1W6ErINzYw==}
@@ -533,6 +541,10 @@ packages:
     hasBin: true
 
 snapshots:
+
+  '@lucide/vue@1.82.0(vue@3.5.44(typescript@5.9.3))':
+    dependencies:
+      vue: 3.5.44(typescript@5.9.3)
 
   '@babel/helper-string-parser@7.29.7': {}
 

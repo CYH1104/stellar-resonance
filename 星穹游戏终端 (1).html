@@ -10212,6 +10212,90 @@ body[data-academy-theme=dark],#__exp_splash__[data-theme=dark]{
 @media(max-width:600px){#__exp_splash__ .academy-clock time{font-size:28px}#__exp_splash__ .portrait-caption{margin-left:-14px;margin-bottom:18px}#__exp_splash__ .academy-orbit{right:8px;top:20px;width:16px;height:16px}#__exp_splash__ .spl-top-r{padding-right:18px}}
 @media(prefers-reduced-motion:reduce){#__exp_splash__ .academy-orbit{animation:none}}
 
+#__exp_splash__[data-card-custom] .spl-top{background-color:color-mix(in srgb,var(--s-panel) calc(var(--card-alpha)*100%),transparent)!important;backdrop-filter:none}
+
+/* Shared mobile academy layout, promoted from 9000 on 2026-11-28. */
+@media (max-width:760px){
+  html:root #__exp_splash__ .academy-clock,html:root #__exp_splash__ .ah-tools,html:root #__exp_splash__ .ah-center{display:none!important;}
+  html:root #__exp_splash__ .academy-home{
+    display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto auto auto!important;
+    gap:16px!important;padding:12px 14px 28px!important;overflow-x:hidden!important;overflow-y:auto!important;
+    perspective:none!important;transform-style:flat!important;
+  }
+  html:root #__exp_splash__ .ah-left{
+    grid-row:auto!important;position:relative!important;height:auto!important;min-width:0;padding:0!important;
+  }
+  html:root #__exp_splash__ html:root #__exp_splash__ .academy-home{grid-template-rows:auto auto!important;}
+  html:root #__exp_splash__ .ah-left{display:contents!important;}
+  html:root #__exp_splash__ .ah-player{grid-column:1!important;grid-row:1!important;}
+  html:root #__exp_splash__ .ah-tools{display:none!important;}
+  html:root #__exp_splash__ .ah-right{grid-column:1!important;grid-row:2!important;}
+  html:root #__exp_splash__ .ah-banner{grid-column:1!important;grid-row:3!important;}
+  .ah-player{
+    flex-direction:row!important;align-items:center!important;margin-bottom:0!important;
+  }
+  html:root #__exp_splash__ .ah-tools{
+    flex-direction:row!important;align-items:stretch!important;gap:8px!important;margin:14px 0 0!important;
+    padding:8px 0 6px!important;border-left:0!important;border-top:1px solid var(--s-line)!important;
+    overflow-x:auto!important;scrollbar-width:none!important;
+  }
+  html:root #__exp_splash__ .ah-tool{
+    flex:0 0 auto!important;flex-direction:row!important;gap:7px!important;padding:10px 12px!important;
+    border:1px solid var(--s-line)!important;white-space:nowrap!important;font-size:11px!important;
+  }
+  html:root #__exp_splash__ .ah-tool:before{display:none!important}
+  html:root #__exp_splash__ .ah-tool i{
+    width:auto!important;height:auto!important;border:0!important;background:transparent!important;
+    font-size:10px!important;display:inline!important;
+  }
+  html:root #__exp_splash__ .ah-banner{
+    width:100%!important;margin:12px 0 0!important;padding:14px!important;
+  }
+  html:root #__exp_splash__ .ah-center{
+    grid-row:auto!important;min-height:120px!important;height:120px!important;margin:0!important;
+    border-top:1px solid var(--s-line);border-bottom:1px solid var(--s-line);
+  }
+  html:root #__exp_splash__ .ah-right{
+    grid-row:auto!important;padding:0!important;transform:none!important;animation:none!important;
+  }
+  html:root #__exp_splash__ .ah-quick{
+    grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;margin:0 0 14px!important;
+  }
+  html:root #__exp_splash__ .ah-quick button{min-width:0!important;padding:10px 6px!important}
+  html:root #__exp_splash__ .ah-quick span{font-size:11px!important;letter-spacing:1px!important}
+  html:root #__exp_splash__ .ah-quick small{font-size:8px!important;letter-spacing:0!important}
+  html:root #__exp_splash__ .ah-logotype{margin:0 0 14px!important;font-size:18px!important;letter-spacing:4px!important}
+  html:root #__exp_splash__ .ah-feature{min-height:150px!important;padding:20px!important}
+  html:root #__exp_splash__ .ah-office{
+    width:100%!important;align-self:stretch!important;margin:14px 0!important;
+  }
+  html:root #__exp_splash__ .ah-entries{
+    gap:10px!important;margin-top:0!important;
+  }
+  html:root #__exp_splash__ .ah-entry{
+    min-height:112px!important;padding:14px!important;
+  }
+  html:root #__exp_splash__ .ah-entry>span{font-size:18px!important;letter-spacing:2px!important}
+  html:root #__exp_splash__ .spl-top{
+    flex-wrap:wrap!important;align-items:center!important;padding:8px 10px!important;
+  }
+  html:root #__exp_splash__ .spl-top-r{
+    flex:1 1 100%!important;min-width:0!important;display:flex!important;overflow-x:auto!important;
+    gap:6px!important;scrollbar-width:none!important;
+  }
+  html:root #__exp_splash__ .spl-top-r button{
+    flex:0 0 auto!important;font-size:11px!important;white-space:nowrap!important;padding:6px 7px!important;
+  }
+}
+@media (max-width:420px){
+  html:root #__exp_splash__ .academy-home{padding:10px 10px 24px!important;gap:12px!important}
+  html:root #__exp_splash__ .ah-center{min-height:88px!important;height:88px!important}
+  html:root #__exp_splash__ .ah-quick{gap:5px!important}
+  html:root #__exp_splash__ .ah-quick button{padding:8px 3px!important}
+  html:root #__exp_splash__ .ah-quick span{font-size:10px!important}
+  html:root #__exp_splash__ .ah-entry{min-height:104px!important}
+}
+
 #__exp_splash__ .ah-logotype{font-family:var(--s-font-zh)!important;font-size:clamp(18px,2.1vw,30px)!important;font-weight:400;letter-spacing:3px}#__exp_splash__ .ah-logotype small{font-family:var(--s-font-en);font-size:10px;letter-spacing:3px}#__exp_splash__ .ah-feature h2{font-family:var(--s-font-zh)!important;font-size:clamp(27px,3vw,42px);letter-spacing:5px}#__exp_splash__ .ah-office{font-family:var(--s-font-zh)!important;font-size:20px!important;letter-spacing:3px}#__exp_splash__ .ah-office small{font-family:var(--s-font-en);font-size:10px;letter-spacing:2px}#__exp_splash__ .ah-entry>span{font-family:var(--s-font-zh)!important;font-size:clamp(17px,1.8vw,25px)!important;letter-spacing:3px}#__exp_splash__ .ah-entry>small{font-family:var(--s-font-en);font-size:10px;letter-spacing:2px}
 .gate-entry-links{display:flex;flex-direction:column;align-items:center;gap:14px;margin-top:12px}.gate-entry-links button{font:10px var(--s-font-zh,SimSun),serif;letter-spacing:3px;color:var(--a-muted);background:transparent;border:0;padding:7px 12px;cursor:pointer}.gate-entry-links button:hover{color:var(--a-acc)}
 .academy-campus-hint{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);z-index:2147483647;max-width:90vw;padding:14px 22px;border:1px solid var(--s-line);background:var(--s-bg);color:var(--s-text);font:13px var(--s-font-zh);box-shadow:0 8px 30px #0001}
