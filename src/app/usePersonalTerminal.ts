@@ -38,7 +38,7 @@ export function usePersonalTerminal(w:ViewModel){
  const selectedSticker=ref<TerminalSticker>();
  const saveStickers=(input:string)=>run(async()=>{await commit(t=>{t.stickers=importStickers(t.stickers||[],input);});});
  const removeSticker=(name:string)=>run(async()=>{await commit(t=>{t.stickers=(t.stickers||[]).filter(s=>s.name!==name);});});
- function mention(id:string){if(id==='player'||!conversation.value?.group||!conversation.value.members.includes(id))return;const token='@'+name(id)+' ';if(!draft.value.includes(token))draft.value=(draft.value+token).slice(0,2000);}
+ function mention(id:string){if(id==='player'||!conversation.value?.group||!conversation.value.members.includes(id))return;const token='@'+name(id)+' ';if(!draft.value.includes(token)){const next=draft.value+(draft.value&&!/\s$/.test(draft.value)?' ':'')+token;if(next.length>(replyTo.value?1500:2000)){error.value='消息过长，请先缩短内容再提及成员。';return;}draft.value=next;}}
  function quoteMessage(id:string){const m=messages.value.find(m=>m.id===id),c=conversation.value;if(!m||!c)return;
   if(c.group&&!factAudienceCovers(m.knownBy,audienceSnapshot(c.members))){error.value='这条旧消息的知情范围不包含当前全部群成员，不能直接引用。';return;}
   replyTo.value={messageId:m.id,sender:m.sender,name:(m.displayName||name(m.sender)).slice(0,100),text:(m.sticker?'[表情包：'+m.sticker.name+']':m.text).slice(0,300)};
