@@ -5,7 +5,7 @@ export function withoutNpcProfiles(data){const context={...data.context};delete 
 /** Client-authored local NPC settings never override canonical server characters. */
 export function localNpcReferences(data,card,roster,targets){
  const raw=data.context?.npcProfiles;if(raw===undefined)return [];
- if(!Array.isArray(raw)||raw.length>50)throw modelError(400,'INVALID_NPC_PROFILES');
+ if(!Array.isArray(raw)||raw.length>(['main-auto','main-followup'].includes(data.task)?300:50))throw modelError(400,'INVALID_NPC_PROFILES');
  const seen=new Set(),out=[];
  for(const value of raw){
   let npc;try{npc=cleanNpcProfile(value);}catch{throw modelError(400,'INVALID_NPC_PROFILES');}

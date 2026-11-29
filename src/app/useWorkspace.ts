@@ -194,8 +194,11 @@ export function useWorkspace() {
   const pendingRandomEvent=computed(()=>randomEventsAvailable&&(active.value?.turns.some(t=>awaitingSpecialEvent(t.randomEvent))||false));
   // Reconcile authored NPCs on selection/settings changes, never during generation or restore.
   const localNpcRevision=computed(()=>JSON.stringify(localNpcs(preferences.worldbooks||[])));
-  watch([()=>active.value?.id,localNpcRevision,()=>loading.value,()=>busy.value,()=>terminalBusy.value,()=>backupWorking.value],()=>{
+  const npcReconciled=new WeakMap<Session,string>();
+  watch([active,localNpcRevision,()=>loading.value,()=>busy.value,()=>terminalBusy.value,()=>backupWorking.value],()=>{
     if(!storageReady||loading.value||busy.value||terminalBusy.value||backupWorking.value||restoreInterrupted.value||!active.value)return;
+    if(npcReconciled.get(active.value)===localNpcRevision.value)return;
+    npcReconciled.set(active.value,localNpcRevision.value);
     const registered=registerNpcActors(active.value,preferences.worldbooks||[]),codesAdded=ensureTerminalCodes(active.value);if(registered||codesAdded)void safePersist();
   });
   const state=computed(()=>active.value?stateAt(active.value):undefined);
