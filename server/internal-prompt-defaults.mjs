@@ -1,4 +1,4 @@
-import {userPersonaProtocol} from './user-persona.mjs';
+import {userPersonaDefaultPrompt} from './user-persona.mjs';
 import {affinityRange} from '../src/domain/affinity.ts';
 import {attitudeRules as mvuRules} from './attitudes.mjs';
 export const promptDefinitions = [
@@ -10,7 +10,7 @@ export const promptDefinitions = [
     "id": "ai.1",
     "module": "ai",
     "label": "content",
-    "template": userPersonaProtocol,
+    "template": userPersonaDefaultPrompt,
     "placeholders": []
   },
   {

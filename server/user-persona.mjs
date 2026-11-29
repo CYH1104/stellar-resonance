@@ -1,6 +1,8 @@
 import {normalizePersona} from '../src/domain/persona.ts';
 import {userPersonaFields,userPersonaSections,mergeUserPersonaDraft,missingUserPersonaFields} from '../src/domain/userPersonaGeneration.ts';
 
+export const userPersonaDefaultPrompt="Complete only the player's detailed persona in natural Chinese, using their wishes, existing draft and supplied world. Preserve all populated fields, raw imported text, existing notes and pheromone. Fill every form field and every extended biography section required by the accompanying protocol, aiming for 4500-7000 Chinese characters in the resulting card while prioritizing preserved text. Describe appearance, personality, abilities and limits, spirit details, age-appropriate history, family, relationships, status, clothing, habits, work, emotions, goals, weaknesses, likes, dislikes and skills. Explain inapplicable fields rather than inventing world systems. Separate attraction, earned trust and lasting affection; preserve player agency and do not invent future actions or established romance. Return only the complete JSON object specified by the companion protocol; no scene, cast selection, source disclosure, reasoning or commentary. The protocol controls exact field names, section labels, format and validation.";
+
 export const userPersonaProtocol=`Complete only the player's persona. 你是中文人物卡作者，本次只为用户要扮演的玩家（{{user}}）创作详细人设，不是创作 NPC（{{char}}）。不要复制世界书中的 NPC 身份或姓名，不要开场、续写剧情、选定出场人物或输出对话、状态面板。
 只返回一个合法 JSON 对象，所有值都是字符串。字段：${JSON.stringify(userPersonaFields)}，以及 other；current 中已有 rawText 时原样保留，否则不要生成 rawText。不得新增顶层字段，也不要输出 Markdown 围栏、推理或自检说明。
 保留 current 中已填写的每一个字段和原文，只补空白；other 中已有备注、信息素和扩展资料必须保留，并补充缺少的章节或子项。原有人设和 wish 是创作依据，世界观规则约束能力与身份；若已填内容冲突，保留原文，不在空白处继续编造矛盾事实。所有表单字段都必须有实质内容，不能留空、写待补充或照抄字段名。

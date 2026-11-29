@@ -1,4 +1,4 @@
-import {userPersonaProtocol} from './user-persona.mjs';
+import {userPersonaProtocol,userPersonaDefaultPrompt} from './user-persona.mjs';
 import {npcWritingGuide} from './npc-writing-guide.mjs';
 import {buildNpcPersonaMessages} from './npc-persona.mjs';
 import {rememberCompletionErrorContext,upstreamErrorDetail} from './upstream-error-detail.mjs';
@@ -67,7 +67,7 @@ export function buildPersonaMessages(card,wish,draft,options){
   return [{role:'system',content:userPersonaProtocol},
     {role:'system',content:internalPrompt("ai.6")+JSON.stringify({world:card.world})},
     {role:'system',content:'用户提供的写卡参考，用于塑造玩家人设；角色代称按本次 {{user}} 解释，服从完整填写协议：\n'+npcWritingGuide},
-    ...(configured===userPersonaProtocol?[]:[{role:'system',content:'作者自定义写作参考；与前述玩家身份、字段完整性和输出协议冲突时以前述协议为准：\n'+configured}]),
+    ...(configured===userPersonaDefaultPrompt?[]:[{role:'system',content:'作者自定义写作参考；与前述玩家身份、字段完整性和输出协议冲突时以前述协议为准：\n'+configured}]),
     {role:'user',content:JSON.stringify({wish,current})}];
 }
 export function parsePersonaResult(content){
