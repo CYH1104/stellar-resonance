@@ -192,15 +192,6 @@ export function useWorkspace() {
   const gateway=():Gateway=>localService.value?http:preferences.mode==='demo'?mock:http;
   const active=computed(()=>sessions.value.find(s=>s.id===sessionId.value));
   const pendingRandomEvent=computed(()=>randomEventsAvailable&&(active.value?.turns.some(t=>awaitingSpecialEvent(t.randomEvent))||false));
-  // Reconcile authored NPCs on selection/settings changes, never during generation or restore.
-  const localNpcRevision=computed(()=>JSON.stringify(localNpcs(preferences.worldbooks||[])));
-  const npcReconciled=new WeakMap<Session,string>();
-  watch([active,localNpcRevision,()=>loading.value,()=>busy.value,()=>terminalBusy.value,()=>backupWorking.value],()=>{
-    if(!storageReady||loading.value||busy.value||terminalBusy.value||backupWorking.value||restoreInterrupted.value||!active.value)return;
-    if(npcReconciled.get(active.value)===localNpcRevision.value)return;
-    npcReconciled.set(active.value,localNpcRevision.value);
-    const registered=registerNpcActors(active.value,preferences.worldbooks||[]),codesAdded=ensureTerminalCodes(active.value);if(registered||codesAdded)void safePersist();
-  });
   const state=computed(()=>active.value?stateAt(active.value):undefined);
   const replayWarnings=computed(()=>{if(!active.value)return [];stateAt(active.value);return replayIssues(active.value);});
   const memories=computed(()=>active.value?visibleMemories(active.value):[]);
@@ -218,6 +209,16 @@ export function useWorkspace() {
   const terminalConfigured=computed(()=>!!preferences.terminalProfile&&!!terminalProfile.value&&!terminalIssues.value.length);
   const terminalEnabled=computed(()=>terminalCapability.value&&preferences.terminalEnabled===true&&terminalConfigured.value);
   const terminalOrder=computed<TerminalAutoMode>(()=>preferences.terminalOrder==='terminal-first'?'terminal-first':'story-first');
+  // Reconcile authored NPCs on selection/settings changes, never during generation or restore.
+  const localNpcRevision=computed(()=>JSON.stringify(localNpcs(preferences.worldbooks||[])));
+  const npcReconciled=new WeakMap<Session,string>();
+  watch([active,localNpcRevision,()=>loading.value,()=>busy.value,()=>terminalBusy.value,()=>backupWorking.value,terminalEnabled],()=>{
+    if(!storageReady||loading.value||busy.value||terminalBusy.value||backupWorking.value||restoreInterrupted.value||!active.value)return;
+    const revision=localNpcRevision.value+"|"+terminalEnabled.value;
+    if(npcReconciled.get(active.value)===revision)return;
+    npcReconciled.set(active.value,revision);
+    const registered=registerNpcActors(active.value,preferences.worldbooks||[]),codesAdded=terminalEnabled.value&&ensureTerminalCodes(active.value);if(registered||codesAdded)void safePersist();
+  });
   const fingerprint=(p:Profile)=>`${preferences.mode}:${p.apiBaseUrl||''}:${p.providerId}:${p.model}`;
   let protectedGeneration:{sessionId:string;turnId:string;variantId:string;checkpoint:Variant}|undefined;
   const snapshot=():Snapshot=>({version:1,sessions:sessions.value.map(s=>s.id===protectedGeneration?.sessionId?{...s,turns:s.turns.map(t=>t.id===protectedGeneration!.turnId?{...t,variants:t.variants.map(v=>v.id===protectedGeneration!.variantId?copy(protectedGeneration!.checkpoint):v)}:t)}:s),preferences:cleanPreferences(preferences)});
@@ -361,7 +362,7 @@ export function useWorkspace() {
     if(!authorized.value){problem.value='请先验证访问资格';return;}
     if(!ensureApiConfiguration())return;
     creatingGame.value=true;
-    try{const session=newSession(name,persona,opening);session.memoryEngine='candidate';session.worldbookIds=[...(preferences.defaultWorldbookIds||[])];if(localService.value){const game=await http.newGame(copy(persona));session.initial=game.initial;session.memoryEngine='candidate';session.opening=opening.trim()||game.opening;session.sourceDataset=game.dataset;}registerNpcActors(session,preferences.worldbooks||[]);ensureTerminalCodes(session);rememberInput();sessions.value.unshift(session);sessionId.value=session.id;panel.value='story';input.value='';problem.value='';await safePersist();}catch(e){problem.value=message(e);}finally{creatingGame.value=false;}
+    try{const session=newSession(name,persona,opening);session.memoryEngine='candidate';session.worldbookIds=[...(preferences.defaultWorldbookIds||[])];if(localService.value){const game=await http.newGame(copy(persona));session.initial=game.initial;session.memoryEngine='candidate';session.opening=opening.trim()||game.opening;session.sourceDataset=game.dataset;}registerNpcActors(session,preferences.worldbooks||[]);if(terminalEnabled.value)ensureTerminalCodes(session);rememberInput();sessions.value.unshift(session);sessionId.value=session.id;panel.value='story';input.value='';problem.value='';await safePersist();}catch(e){problem.value=message(e);}finally{creatingGame.value=false;}
   }
   function open(id:string) {if(busy.value||backupWorking.value)return;if(!ensureApiConfiguration()){pendingSessionId.value=id;return;}rememberInput();pendingSessionId.value='';sessionId.value=id;panel.value='story';input.value=inputDrafts.get(id)??active.value?.draftInput??'';problem.value='';}
   function home() {if(busy.value||backupWorking.value)return;rememberInput();pendingSessionId.value='';sessionId.value='';panel.value='story';input.value='';}

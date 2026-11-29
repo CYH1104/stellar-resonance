@@ -13,7 +13,7 @@ export function npcDescription(persona:Persona):string {
 }
 export function npcActor(profile:NpcProfile):ActorState {
   const p=profile.persona;
-  return {id:profile.id,name:p.name,present:false,identity:(p.identity||'').slice(0,200),primaryGender:(p.primaryGender||'').slice(0,100),secondaryGender:(p.secondaryGender||'').slice(0,100),mentalPowerLevel:(p.mentalPowerLevel||'').slice(0,100),ability:(p.ability||'').slice(0,2000),spiritAnimal:(p.spiritAnimal||'').slice(0,1500)};
+  return {id:profile.id,name:p.name,present:false,identity:(p.identity||'').slice(0,200),primaryGender:(p.primaryGender||'').slice(0,100),secondaryGender:(p.secondaryGender||'').slice(0,100),...(p.mentalPowerLevel?.trim()?{mentalPowerLevel:p.mentalPowerLevel.trim().slice(0,100)}:{}),ability:(p.ability||'').slice(0,2000),spiritAnimal:(p.spiritAnimal||'').slice(0,1500)};
 }
 export function npcTerminalActors(books:Worldbook[],known:ActorState[],contacts:ActorState[]=[]):ActorState[] {
   const rows=new Map([...known,...contacts.filter(c=>!known.some(a=>a.id===c.id))].map(a=>[a.id,a]));

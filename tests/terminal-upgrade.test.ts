@@ -73,3 +73,8 @@ it('does not move an existing branch-owned NPC registration into initial state o
  const s=base(),p={...blankPersona(),name:'林星',identity:'研究员'},v={id:'v',text:'旧正文',status:'incomplete' as const,createdAt:'now'};s.turns.push({id:'t',input:'继续',selected:0,variants:[v]});finishVariant(s,0,v,{event:'见面',mvu:[{op:'insert',path:'/characters/'+npcId,value:{id:npcId,name:'林星',present:true,affinity:82}}]});const before=stateAt(s);
  expect(registerNpcActors(s,saveNpcWorldbook([],npcId,p).books)).toBe(false);expect(stateAt(s)).toEqual(before);expect(s.initial.characters).toHaveLength(0);expect(stateAt(parseBackup(backup({version:1,sessions:[s],preferences:defaults()})).sessions[0])).toEqual(before);
 });
+
+it('omits unknown NPC spirit levels so legacy incomplete profiles remain valid backups',()=>{
+ const s=base(),books=saveNpcWorldbook([],npcId,{...blankPersona(),name:'旧NPC',mentalPowerLevel:'  '}).books;registerNpcActors(s,books);expect(s.initial.characters[0].mentalPowerLevel).toBeUndefined();
+ expect(parseBackup(backup({version:1,sessions:[s],preferences:defaults()})).sessions[0].initial.characters[0].name).toBe('旧NPC');
+});
