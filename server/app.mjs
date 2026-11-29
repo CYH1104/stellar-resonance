@@ -243,7 +243,7 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
           signal.throwIfAborted();json(response,200,{opening:parseOpeningResult(content)});return;
         }
         if(path==='/api/persona'){
-          const selected=await connection(current,data),messages=buildPersonaMessages(source,data.wish,data.draft,data.npcGeneration);
+          const messages=buildPersonaMessages(source,data.wish,data.draft,data.npcGeneration,data.userGeneration,privateBooks),selected=await connection(current,data);
           const controller=new AbortController();response.on('close',()=>controller.abort());
           const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]);
           const upstream=await openCompletion({connection:selected,key:data.key,profile:data.profile,messages,signal,fetchImpl});

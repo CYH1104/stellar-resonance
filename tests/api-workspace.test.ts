@@ -748,3 +748,14 @@ it('user AI completion fills extended notes without replacing handwritten fields
  assist.mockResolvedValue({...completeNpcFixture(),spiritAbility:'',other:''});await w.assistPersona();
  expect(JSON.stringify(w.newGameDraft.persona)).toBe(before);expect(w.problem.value).toContain('精神体能力');expect(assist).toHaveBeenCalledTimes(2);
 });
+
+it('defaults user generation to bound lore while forwarding explicit user reference switches',async()=>{
+ const w=await workspace();fill(w);await w.confirmAllApis();
+ const entry={...newWorldEntry(),content:'USER_BOUND_REFERENCE'};w.preferences.worldbooks=[{id:'bound',name:'参考世界书',entries:[entry]}] as any;w.preferences.defaultWorldbookIds=['bound'];
+ const assist=vi.spyOn(HttpGateway.prototype,'assistPersona').mockResolvedValue(completeNpcFixture());
+ await w.assistPersonaDraft('详细人设',{name:'固定玩家',appearance:'',personality:'',background:''});
+ expect(assist.mock.calls[0][5]).toMatchObject({kind:'user',worldbooks:true,preset:false,worldbookEntries:[{content:'USER_BOUND_REFERENCE'}],presetEntries:[]});
+ const context={kind:'user' as const,worldbooks:false,preset:true,worldbookEntries:[],presetEntries:[{name:'写作',content:'PRESET_ONLY'}]};
+ await w.assistPersonaDraft('详细人设',{name:'固定玩家',appearance:'',personality:'',background:''},context);expect(assist.mock.calls[1][5]).toEqual(context);
+ assist.mockResolvedValue({...completeNpcFixture(),spiritAbility:''});expect(await w.assistPersonaDraft('详细人设',{name:'固定玩家',appearance:'',personality:'',background:''},context)).toBeUndefined();expect(w.problem.value).toContain('精神体能力');
+});

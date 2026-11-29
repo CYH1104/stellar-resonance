@@ -1,4 +1,4 @@
-import {mergeUserPersonaDraft,missingUserPersonaFields} from '../domain/userPersonaGeneration';
+import {defaultUserPersonaReferences,userPersonaGenerationContext,mergeUserPersonaDraft,missingUserPersonaFields} from '../domain/userPersonaGeneration';
 import {openingWorldEntries} from '../domain/openingGeneration';
 import {npcRequestProfiles,npcTerminalActors} from '../domain/npcWorldbooks';
 import {storyMemoryInjection,terminalMemoryInjection} from '../domain/memoryInjection';
@@ -111,15 +111,15 @@ export function useWorkspace() {
   let personaController:AbortController|undefined;
   function resetNewGameDraft(){if(workingOpening.value||workingPersona.value||creatingGame.value)return;Object.assign(newGameDraft,{title:defaultJourneyName(sessions.value.map(s=>s.name)),opening:'',wish:'',persona:blankPersona()});personaNotice.value='';openingNotice.value='';openingError.value='';}
   function stopPersona(){personaController?.abort();}
-  async function assistPersonaDraft(wish:string,draft:Persona,npcGeneration?:import('../domain/npcGeneration').NpcGenerationContext):Promise<Persona|undefined>{
+  async function assistPersonaDraft(wish:string,draft:Persona,generation?:import('../domain/npcGeneration').NpcGenerationContext|import('../domain/userPersonaGeneration').UserPersonaGenerationContext):Promise<Persona|undefined>{
     if(workingPersona.value||creatingGame.value||busy.value||backupWorking.value)return;
     if(!wish.trim()){problem.value='先写下人物描述，再点击 AI 帮我写。';return;}
     if(!localService.value){problem.value='AI 人设填写需要连接世界卡后台。';return;}
     const p=personaProfile.value!;
     if(!ensureApiConfiguration())return;
     if(!connectionReady(p)||!key(p)){problem.value='请先在 API 设置确认人设接口，草稿会保留。';panel.value='settings';return;}
-    workingPersona.value=true;problem.value='';personaNotice.value='AI 正在结合世界观补全人设…';personaController=new AbortController();
-    try{const result=await http.assistPersona(wish,copy(draft),copy(p),key(p),personaController.signal,...(npcGeneration?[copy(npcGeneration)]:[]));personaController.signal.throwIfAborted();if(!npcGeneration){const missing=missingUserPersonaFields(mergeUserPersonaDraft(draft,result));if(missing.length)throw Error('AI 尚未填写完整 user 人设，原表格已保留。缺少：'+missing.join('、'));}personaNotice.value='已补齐全部表单与「其他」详细设定，原有内容保留。';return result;}
+    workingPersona.value=true;problem.value='';personaNotice.value='AI 正在按所选参考资料补全人设…';personaController=new AbortController();
+    try{const context=generation||userPersonaGenerationContext(defaultUserPersonaReferences(),preferences,lorebooks.boundWorldbookIds.value,currentPreset.value);const result=await http.assistPersona(wish,copy(draft),copy(p),key(p),personaController.signal,copy(context));personaController.signal.throwIfAborted();if(context.kind==='user'){const missing=missingUserPersonaFields(mergeUserPersonaDraft(draft,result));if(missing.length)throw Error('AI 尚未填写完整 user 人设，原表格已保留。缺少：'+missing.join('、'));}personaNotice.value='已补齐全部表单与「其他」详细设定，原有内容保留。';return result;}
     catch(e){personaNotice.value='现有表格已保留。';problem.value=personaController.signal.aborted?'已取消人设生成，表格未修改。':message(e);}
     finally{workingPersona.value=false;personaController=undefined;}
   }

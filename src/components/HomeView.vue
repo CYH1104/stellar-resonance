@@ -27,7 +27,7 @@ async function create(){if(chosen.value&&!props.w.creatingGame)await props.w.cre
 <label>开场白（可手写或 AI 生成）<textarea v-model="w.newGameDraft.opening" rows="4" maxlength="6000" :disabled="w.creatingGame" placeholder="留空使用学院迎新开场。" /></label>
 <div class="opening-assistant">
 <div class="actions"><button type="button" :disabled="!chosen||w.loading||w.creatingGame||w.workingOpening||w.workingPersona||w.backupWorking" @click="w.assistOpening()">{{w.workingOpening?'正在生成开场白…':w.newGameDraft.opening.trim()?'AI 重新生成开场白':'AI 生成开场白'}}</button><button v-if="w.workingOpening" type="button" @click="w.stopOpening()">停止生成</button></div>
-<p class="muted">使用剧情主接口，参考所选 user 人设、内置世界观和新存档默认绑定的世界书，按身份安排开局。重新生成成功后会替换当前开场白。</p>
+<p class="muted">使用剧情主接口，参考所选完整 user 人设、内置世界观、内置世界书和新存档默认绑定的世界书，按身份安排开局。重新生成成功后会替换当前开场白。</p>
 <p v-if="w.openingNotice" role="status">{{w.openingNotice}}</p><p v-if="w.openingError" role="alert">{{w.openingError}}</p>
 </div>
 </form></div>
