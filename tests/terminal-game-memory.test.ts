@@ -52,7 +52,7 @@ it('werewolf history cannot crowd out newer card results or all card results on 
  const s=fixture(),seats=['player','a','b','c','d','e'].map(id=>({id,name:id}));
  s.terminal!.werewolfGames=Array.from({length:4},()=>createWerewolf(seats,terminalAnchor(s),'星历578年9月1日'));
  expect(terminalGameFacts(s).some(f=>f.text.includes('自摸'))).toBe(true);
- expect(terminalGameFacts(s).some(f=>f.text.includes('六人狼人杀'))).toBe(true);
+ expect(terminalGameFacts(s).some(f=>f.text.includes('6人狼人杀'))).toBe(true);
  s.turns.push({id:'later',input:'再打日麻',selected:0,variants:[{id:'v2',text:'打牌',status:'complete',createdAt:'now'}]});
  const anchor=terminalAnchor(s);s.terminal!.memories![0].anchor=anchor;s.terminal!.partyRooms![0].rounds[0].anchor=anchor;
  expect(terminalGameFacts(s)[0].text).toContain('自摸');

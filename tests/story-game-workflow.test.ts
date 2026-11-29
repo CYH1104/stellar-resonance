@@ -57,11 +57,11 @@ for(const kind of ['truth','eleven','liar'] as const)it('drives a complete NPC-o
 it('NPC-only werewolf can advance its first night while the observer sees no private roles',async()=>{
  const {w,scope,invites,i}=fixture('werewolf');const invite=await invites.respond(i.id,'spectating');expect(invite).toBeTruthy();
  const u=scope.run(()=>useWerewolf(w))!;u.open(invite!.targetId!);expect(u.spectating.value).toBe(true);expect(u.humanAction.value).toBe('');expect(u.view.value).not.toHaveProperty('selfRole');
- w.active!.terminal!.werewolfGames![0].roles=['wolf','wolf','seer','witch','villager','villager'];
+ w.active!.terminal!.werewolfGames![0].roles=['wolf','wolf','seer','hunter','villager','villager'];
  const api=vi.spyOn(HttpGateway.prototype,'terminal').mockImplementation(async(data:any)=>{
   const p=terminalPlan({characters:w.state!.characters,world:{entries:[]}},data);
   const result=data.task==='werewolf-council'?{opinions:[{id:'a',target:'e',reason:'判断'},{id:'b',target:'e',reason:'同意'}],target:'e'}:data.task==='werewolf-inspect'?{target:'a'}:{save:false,poison:null};
   return parseTerminalResult(JSON.stringify(result),p) as any;
  });
- await u.resume();expect(u.error.value).toBe('');expect(api).toHaveBeenCalledTimes(3);expect(u.view.value!.phase).not.toBe('night');expect(u.view.value).not.toHaveProperty('wolfIds');validateTerminal(w.active!.terminal!);
+ await u.resume();expect(u.error.value).toBe('');expect(api).toHaveBeenCalledTimes(2);expect(u.view.value!.phase).not.toBe('night');expect(u.view.value).not.toHaveProperty('wolfIds');validateTerminal(w.active!.terminal!);
 });

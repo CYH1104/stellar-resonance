@@ -5,13 +5,13 @@ import {HttpGateway} from '../src/gateway/http';
 import {newSession,defaults} from '../src/domain/story';
 import {emptyTerminal} from '../src/domain/personalTerminal';
 import {terminalAnchor} from '../src/domain/terminalLedger';
-import {actWerewolf,replayWerewolf,type WerewolfGame,type WolfRole} from '../src/domain/werewolf';
+import {actWerewolf,replayWerewolf,type WerewolfGame,type WolfRole,werewolfRoles} from '../src/domain/werewolf';
 import type {ViewModel} from '../src/app/useWorkspace';
 const scopes:ReturnType<typeof effectScope>[]=[];
 afterEach(()=>{scopes.splice(0).forEach(s=>s.stop());vi.restoreAllMocks();});
-function setup(roles:WolfRole[]=['villager','wolf','wolf','seer','witch','villager']){
- const s=newSession('测试',{name:'玩家',appearance:'',personality:'',background:''},'开场');s.terminal=emptyTerminal();s.initial.characters=['a','b','c','d','e'].map(id=>({id,name:id,present:true,identity:'学生'}));s.terminal.friends=s.initial.characters.map(a=>({id:a.id,status:'accepted',note:'',reply:''}));
- const g:WerewolfGame={version:1,id:'g',at:'2026-11-26T05:00:00Z',storyDate:'星历578',anchor:terminalAnchor(s),seats:['player','a','b','c','d','e'].map(id=>({id,name:id})),roles,actions:[]};s.terminal.werewolfGames=[g];
+function setup(roles:WolfRole[]=['villager','wolf','wolf','seer','witch','villager'],version:1|2=1){
+ const s=newSession('测试',{name:'玩家',appearance:'',personality:'',background:''},'开场');s.terminal=emptyTerminal();const ids=Array.from({length:roles.length-1},(_,i)=>String.fromCharCode(97+i));s.initial.characters=ids.map(id=>({id,name:id,present:true,identity:'学生'}));s.terminal.friends=s.initial.characters.map(a=>({id:a.id,status:'accepted',note:'',reply:''}));
+ const g:WerewolfGame={version,id:'g',at:'2026-11-26T05:00:00Z',storyDate:'星历578',anchor:terminalAnchor(s),seats:['player',...ids].map(id=>({id,name:id})),roles,actions:[]};s.terminal.werewolfGames=[g];
  const p=defaults();p.terminalEnabled=true;p.terminalProfile='main';p.profiles[0].model='test-model';p.profiles[0].apiBaseUrl='https://example.test/v1';
  const w=reactive({active:s,state:s.initial,preferences:p,credentials:{main:'test-key'},terminalEpoch:0,busy:false,terminalBusy:false,backupWorking:false,restoreInterrupted:false,storageStatus:'saved',saveTerminal:vi.fn(async()=>{}),save:vi.fn(async()=>{}),connectionReady:()=>true,connectProfile:async()=>true,indexTerminalNotes:vi.fn()}) as unknown as ViewModel;
  const scope=effectScope();scopes.push(scope);const u=scope.run(()=>useWerewolf(w))!;u.open('g');return {w,u};
@@ -63,4 +63,32 @@ it.each([false,true])('spent witch potions skip the API and human prompt (human=
   const a:any=answer(input);if(input.task==='werewolf-council'){a.target='a';a.opinions.forEach((o:any)=>o.target='a');}return a;
  });
  await u.resume();expect(u.error.value).toBe('');expect(spy.mock.calls.map(c=>(c[0] as any).task)).toEqual(['werewolf-council','werewolf-inspect']);expect(u.view.value?.phase).toBe('speech');
+});
+
+function modernRoles(role:WolfRole,n=12){const cards=werewolfRoles(n);cards.splice(cards.indexOf(role),1);return [role,...cards];}
+function modernAnswer(input:any,victim='k'){
+ const r=input.context.werewolf;
+ if(input.task==='werewolf-council')return {opinions:r.actorIds.map((id:string)=>({id,target:victim,reason:'根据公开信息判断'})),...(!r.humanWolf?{target:victim}:{})};
+ if(input.task==='werewolf-inspect')return {target:r.choices[0]};
+ if(input.task==='werewolf-medicine')return {save:true,poison:null};
+ if(input.task==='werewolf-speak')return {text:'我的公开发言'};
+ return {target:null};
+}
+it('human guard can act and NPC night tasks never receive their protection target',async()=>{
+ const {u,w}=setup(modernRoles('guard'),2),calls:any[]=[];vi.spyOn(HttpGateway.prototype,'terminal').mockImplementation(async input=>{calls.push(input);return modernAnswer(input);});
+ await u.resume();expect(u.error.value).toBe('');expect(u.humanAction.value).toBe('guard');expect(u.targets.value.some(p=>p.id==='player')).toBe(true);
+ u.target.value='player';await u.submit('choose');expect(u.view.value?.phase).toBe('speech');expect(u.view.value?.guardLastTarget).toBe('player');expect(w.active!.terminal!.werewolfGames![0].actions.some(a=>a.type==='guard')).toBe(true);
+ for(const c of calls)expect(c.context.werewolf.view.guardLastTarget).toBeUndefined();
+});
+it('dead human hunter may shoot, then give last words without another night request',async()=>{
+ const {u,w}=setup(modernRoles('hunter',6),2);const spy=vi.spyOn(HttpGateway.prototype,'terminal').mockImplementation(async input=>modernAnswer(input,'player'));
+ await u.resume();expect(u.error.value).toBe('');expect(u.humanAction.value).toBe('shoot');expect(u.view.value?.players[0].alive).toBe(false);expect(u.targets.value.some(p=>p.id==='player')).toBe(false);
+ u.target.value='a';await u.submit('choose');expect(u.error.value).toBe('');expect(u.humanAction.value).toBe('speak');expect(u.view.value?.players.find(p=>p.id==='a')?.alive).toBe(false);expect(spy).toHaveBeenCalledTimes(2);expect(w.active!.terminal!.werewolfGames![0].actions.some(a=>a.type==='shoot')).toBe(true);
+});
+it('NPC guard and shot requests use dedicated tasks; large vote batches share a snapshot with at most four calls',async()=>{
+ const {u}=setup(modernRoles('villager'),2);let concurrent=0,peak=0;const voteViews:string[]=[];const calls:any[]=[];
+ vi.spyOn(HttpGateway.prototype,'terminal').mockImplementation(async input=>{const c=input as any;calls.push(c);if(c.task==='werewolf-vote'){concurrent++;peak=Math.max(peak,concurrent);voteViews.push(JSON.stringify(c.context.werewolf.view.publicLog));await new Promise(resolve=>setTimeout(resolve,2));concurrent--;}return modernAnswer(c);});
+ await u.resume();expect(u.error.value).toBe('');expect(calls.some(c=>c.task==='werewolf-guard')).toBe(true);expect(u.humanAction.value).toBe('speak');u.draft.value='我的判断';await u.submit('speak');expect(u.humanAction.value).toBe('vote');await u.submit('abstain');expect(u.error.value).toBe('');expect(voteViews).toHaveLength(11);expect(new Set(voteViews).size).toBe(1);expect(peak).toBe(4);
+ const second=setup(modernRoles('villager'),2);vi.mocked(HttpGateway.prototype.terminal).mockImplementation(async input=>{const c=input as any;calls.push(c);return c.task==='werewolf-medicine'?{save:false,poison:null}:modernAnswer(c,'j');});
+ await second.u.resume();expect(second.u.view.value?.phase).toBe('shot');await second.u.resume();expect(second.u.error.value).toBe('');expect(calls.some(c=>c.task==='werewolf-shoot')).toBe(true);
 });

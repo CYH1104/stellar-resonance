@@ -9,7 +9,7 @@ function keys(v,allowed){if(!object(v)||Object.keys(v).some(k=>!allowed.includes
 export function gameRecruitmentPlan(card,data){
  if(!['game-friends-host','game-friends-guest'].includes(data.task)||!Array.isArray(data.actorIds)||data.actorIds.length!==1||!text(data.input,500)||!text(data.persona?.name,80))fail();
  const c=data.context;keys(c,['state','recruitment','memories']);keys(c.state,['characters']);
- if(!Array.isArray(c.state.characters)||c.state.characters.length>300||!Array.isArray(c.memories)||c.memories.length>16||c.memories.some(m=>typeof m!=='string'||m.length>3000))fail();
+ if(!Array.isArray(c.state.characters)||c.recruitment?.kind!=='werewolf'&&c.state.characters.length>300||!Array.isArray(c.memories)||c.memories.length>16||c.memories.some(m=>typeof m!=='string'||m.length>3000))fail();
  const roster=new Map((card.characters||[]).map(a=>[a.id,{id:a.id,name:a.name,identity:String(a.identity||'').slice(0,300)}]));
  const ids=new Set();for(const a of c.state.characters){keys(a,['id','name','identity','relationship']);if(!text(a.id,128)||/\s/u.test(a.id)||['player','__proto__','constructor','prototype'].includes(a.id)||ids.has(a.id)||!text(a.name,80)||a.identity!==undefined&&(typeof a.identity!=='string'||a.identity.length>300)||a.relationship!==undefined&&(a.id!==data.actorIds[0]||typeof a.relationship!=='string'||a.relationship.length>3000))fail();ids.add(a.id);if(!roster.has(a.id))roster.set(a.id,{id:a.id,name:a.name,identity:a.identity||''});}
  for(const id of roster.keys())if(!ids.has(id))roster.delete(id);
@@ -20,7 +20,7 @@ export function gameRecruitmentPlan(card,data){
  // Own acting references only. No other actor's biography, thoughts, private chats or game state.
  const self={...roster.get(actorId),profile:actor?[actor.intro,actor.description,actor.str,actor.personality,actor.background].filter(v=>typeof v==='string').join('\n').slice(0,8000):local?.identity||'',relationship:local?.relationship||''};
  let maxGuests=requiredGameNpcs(r.kind,r.mode)-1;
- if(r.room!==undefined){keys(r.room,['memberIds','openSeats','wantedId']);const capacity=['truth','liar','eleven'].includes(r.kind)?8:r.kind==='werewolf'?6:r.kind==='mahjong'?4:3;const room=r.room;
+ if(r.room!==undefined){keys(r.room,['memberIds','openSeats','wantedId']);const capacity=['truth','liar','eleven'].includes(r.kind)?8:r.kind==='werewolf'?roster.size+1:r.kind==='mahjong'?4:3;const room=r.room;
   if(r.mode!=='joined'||!Array.isArray(room.memberIds)||room.memberIds[0]!=='player'||new Set(room.memberIds).size!==room.memberIds.length||room.memberIds.some(id=>id!=='player'&&!roster.has(id))||!Number.isInteger(room.openSeats)||room.openSeats<1||room.openSeats>capacity-room.memberIds.length||room.wantedId!==undefined&&(!hostTask||!roster.has(room.wantedId)||room.memberIds.includes(room.wantedId)||room.wantedId===r.hostId)||!hostTask&&room.memberIds.includes(actorId))fail();maxGuests=room.openSeats;
  }
  const roomHint=r.room?'这已经是一个真实存在的等候房间。玩家只是拜托你帮忙联系朋友，不是在要求你发起另一场游戏。你自己不会因此自动入座。已入座的人不能再邀请。若指定wantedId，只判断你是否认识这个人、是否愿意代邀，不得换成别人；不认识可以拒绝。':'';

@@ -157,7 +157,7 @@ it('mahjong replay, presets, deposits and both games settlement voices round-tri
 it('werewolf partial nights survive full archive restore, remapping and recovery, with atomic failure protection',async()=>{
  const {createWerewolf,actWerewolf,wolfRole}=await import('../src/domain/werewolf');const {terminalAnchor}=await import('../src/domain/terminalLedger');
  await seed();const w=await workspace(),s=w.sessions.value[0];s.terminal=emptyTerminal();
- let g=createWerewolf(['player','a','b','c','d','e'].map(id=>({id,name:id})),terminalAnchor(s),'星历578年9月1日');g.roles=['villager','wolf','wolf','seer','witch','villager'];
+ let g=createWerewolf(['player','a','b','c','d','e'].map(id=>({id,name:id})),terminalAnchor(s),'星历578年9月1日');g.version=1;g.roles=['villager','wolf','wolf','seer','witch','villager'];
  g=actWerewolf(g,[{type:'council',opinions:[{id:'a',target:'e',reason:'怀疑他是神职'},{id:'b',target:'a',reason:'讨论自刀'}],target:'e'},{type:'inspect',actor:'c',target:'d'}]);s.terminal.werewolfGames=[g];s.terminal.avatar='data:image/png;base64,AAAA';await w.save();
  const local=backup((await new IndexedDbRepository().read())!),cloud=await w.createCloudWorkspaceBackup();expect(parseCloudSave(cloud).snapshot.sessions[0].terminal!.avatar).toBe('');
  const current=()=>w.sessions.value.find(s=>s.terminal?.werewolfGames?.length)?.terminal!.werewolfGames![0];
@@ -172,7 +172,7 @@ it('werewolf partial nights survive full archive restore, remapping and recovery
 
 it('rejects stale cross-page terminal writes without dropping an already saved werewolf action',async()=>{
  const {createWerewolf,actWerewolf}=await import('../src/domain/werewolf');const {terminalAnchor}=await import('../src/domain/terminalLedger');
- await seed();const w=await workspace(),s=w.sessions.value[0];s.terminal=emptyTerminal();const g=createWerewolf(['player','a','b','c','d','e'].map(id=>({id,name:id})),terminalAnchor(s),'星历578');g.roles=['villager','wolf','wolf','seer','witch','villager'];s.terminal.werewolfGames=[g];await w.save();
+ await seed();const w=await workspace(),s=w.sessions.value[0];s.terminal=emptyTerminal();const g=createWerewolf(['player','a','b','c','d','e'].map(id=>({id,name:id})),terminalAnchor(s),'星历578');g.version=1;g.roles=['villager','wolf','wolf','seer','witch','villager'];s.terminal.werewolfGames=[g];await w.save();
  const first=new IndexedDbRepository(),second=new IndexedDbRepository(),a=(await first.read())!,b=(await second.read())!;
  a.sessions[0].terminal!.werewolfGames![0]=actWerewolf(g,[{type:'inspect',actor:'c',target:'a'}]);await first.writeTerminalSession(a.sessions[0]);
  b.sessions[0].terminal!.werewolfGames![0]=actWerewolf(g,[{type:'inspect',actor:'c',target:'b'}]);await expect(second.writeTerminalSession(b.sessions[0])).rejects.toThrow();expect((await new IndexedDbRepository().read())!.sessions[0].terminal!.werewolfGames![0].actions).toEqual([{type:'inspect',actor:'c',target:'a'}]);

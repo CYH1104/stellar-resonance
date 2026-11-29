@@ -7,7 +7,7 @@ import {taskApi} from '../domain/apis';
 import {MODEL_REQUEST_TIMEOUT_MS} from '../domain/requestTimeout';
 import {emptyTerminal} from '../domain/personalTerminal';
 import {terminalAnchor,terminalAnchorActive,recordTerminalChat,syncTerminalMemoryNotes,isTerminalMemoryNote} from '../domain/terminalLedger';
-import {createWerewolf,replayWerewolf,wolfView,wolfSpectatorView,wolfRequest,wolfActionFromResult,actWerewolf,wolfRole,wolfNightReady,type WerewolfGame,type WolfAction,type WolfTask} from '../domain/werewolf';
+import {createWerewolf,replayWerewolf,wolfView,wolfSpectatorView,wolfRequest,wolfActionFromResult,actWerewolf,wolfRole,wolfNightReady,isWolf,type WerewolfGame,type WolfAction,type WolfTask} from '../domain/werewolf';
 
 const copy=<T>(v:T):T=>JSON.parse(JSON.stringify(v));
 export function useWerewolf(w:ViewModel){
@@ -31,20 +31,22 @@ export function useWerewolf(w:ViewModel){
  const humanAction=computed(()=>{
   const s=state.value,g=game.value;if(!s||!g)return '';
   if(['speech','lastwords'].includes(s.phase)&&s.order[s.index]==='player')return 'speak';
+  if(s.phase==='shot'&&s.shots[0]==='player')return 'shoot';
   if(!s.alive.includes('player'))return '';
   if(s.phase==='vote'&&s.order.includes('player')&&!Object.hasOwn(s.votes,'player'))return 'vote';
   if(s.phase!=='night')return '';
-  if(wolfRole(g,'player')==='wolf'&&!s.night.target&&(!s.alive.some(id=>id!=='player'&&wolfRole(g,id)==='wolf')||s.night.opinions))return 'knife';
+  if(isWolf(wolfRole(g,'player'))&&!s.night.target&&(!s.alive.some(id=>id!=='player'&&isWolf(wolfRole(g,id)))||s.night.opinions))return 'knife';
+  if(wolfRole(g,'player')==='guard'&&s.night.guarded===undefined)return 'guard';
   if(wolfRole(g,'player')==='seer'&&!s.night.inspected)return 'inspect';
   if(wolfRole(g,'player')==='witch'&&(s.antidote||s.poison)&&s.night.target&&!s.night.medicine)return 'medicine';
   return '';
  });
  const targets=computed(()=>{
   const v=view.value;if(!v)return [];
-  return v.players.filter(p=>p.alive&&(humanAction.value==='vote'?v.voteTargets.includes(p.id):humanAction.value==='inspect'?p.id!=='player':true));
+  return v.players.filter(p=>p.alive&&(humanAction.value==='vote'?v.voteTargets.includes(p.id):humanAction.value==='inspect'?p.id!=='player':humanAction.value==='guard'?p.id!==v.guardLastTarget:true));
  });
  const blocked=computed(()=>working.value||w.busy||w.terminalBusy||w.backupWorking||w.restoreInterrupted||!active.value);
- function toggle(id:string){if(blocked.value)return;picked.value=picked.value.includes(id)?picked.value.filter(w=>w!==id):picked.value.length<5?[...picked.value,id]:picked.value;}
+ function toggle(id:string){if(blocked.value)return;picked.value=picked.value.includes(id)?picked.value.filter(w=>w!==id):[...picked.value,id];}
  async function run(fn:(check:()=>void,signal:AbortSignal)=>Promise<void>){
   if(blocked.value||!w.active)return;
   const session=w.active,epoch=w.terminalEpoch,sig=signature(),anchor=terminalAnchor(session);abort=new AbortController();const signal=abort.signal;
@@ -59,7 +61,7 @@ export function useWerewolf(w:ViewModel){
   const next=copy(before||emptyTerminal()),list=next.werewolfGames||=[];const at=list.findIndex(g=>g.id===nextGame.id);
   if(at<0){if(list.length>=1000)throw Error('狼人杀记录已达1000局，请先备份整理。');list.push(nextGame);}else list[at]=nextGame;
   // Only public participation/result goes to shared recall. Secret roles remain in the game and per-request projections.
-  const s=replayWerewolf(nextGame),summary=`${nextGame.storyDate}（现实时间${nextGame.at}），${nextGame.seats.map(p=>p.name).join('、')}一起玩六人狼人杀。${s.phase==='complete'?(s.winner==='wolf'?'狼人':'好人')+'阵营获胜；本局已结束，身份不公开。':'对局进行中，身份保密。'}`;
+  const s=replayWerewolf(nextGame),summary=`${nextGame.storyDate}（现实时间${nextGame.at}），${nextGame.seats.map(p=>p.name).join('、')}一起玩${nextGame.seats.length}人狼人杀。${s.phase==='complete'?(s.winner==='wolf'?'狼人':'好人')+'阵营获胜；本局已结束，身份不公开。':'对局进行中，身份保密。'}`;
   recordTerminalChat(next,nextGame.anchor,{id:'werewolf:'+nextGame.id,title:'狼人杀',group:true},nextGame.seats.map(p=>p.id),summary+(nextGame.seats.some(p=>p.id==='player')?'':'玩家仅观战。'),[],[...new Set([...nextGame.seats.map(p=>p.id),'player'])]);
   session.terminal=next;syncTerminalMemoryNotes(session);
   try{await (w.saveTerminal?w.saveTerminal(session):w.save());if(String(w.storageStatus)==='failed')throw Error('存档写入失败，行动未提交，请检查存储后重试。');}
@@ -77,7 +79,9 @@ export function useWerewolf(w:ViewModel){
   if(!tasks.length)return;check();const p=profile.value;if(!p)throw Error('请先设置终端API。');
   if(!w.connectionReady(p)&&!await w.connectProfile(p))throw Error('终端API连接失败。');check();
   const snapshot=copy(game.value!),before=JSON.stringify(game.value);
-  const results=await Promise.allSettled(tasks.map(t=>request(snapshot,t.task,t.actor,check,signal)));check();
+  // Bound model concurrency as the room grows; all actors still see the same pre-vote snapshot.
+  const results:PromiseSettledResult<WolfAction>[]=[];
+  for(let i=0;i<tasks.length;i+=4){check();results.push(...await Promise.allSettled(tasks.slice(i,i+4).map(t=>request(snapshot,t.task,t.actor,check,signal))));}check();
   if(JSON.stringify(game.value)!==before)throw Error('等待期间对局已改变，回复没有写入。');
   const actions=results.flatMap(r=>r.status==='fulfilled'?[r.value]:[]);
   if(actions.length)await commit(actions,check);
@@ -87,8 +91,10 @@ export function useWerewolf(w:ViewModel){
   const phase=state.value?.phase;if(!game.value||phase==='complete')return;
   if(phase==='night'){
    const g=game.value,s=state.value!,tasks:{task:WolfTask;actor:string}[]=[];
-   const wolf=s.alive.find(w=>w!=='player'&&wolfRole(g,w)==='wolf'),seer=s.alive.find(w=>w!=='player'&&wolfRole(g,w)==='seer');
+   const wolf=s.alive.find(w=>w!=='player'&&isWolf(wolfRole(g,w))),seer=s.alive.find(w=>w!=='player'&&wolfRole(g,w)==='seer');
    if(wolf&&!s.night.opinions)tasks.push({task:'werewolf-council',actor:wolf});
+   const guard=s.alive.find(w=>w!=='player'&&wolfRole(g,w)==='guard');
+   if(guard&&s.night.guarded===undefined)tasks.push({task:'werewolf-guard',actor:guard});
    if(seer&&!s.night.inspected)tasks.push({task:'werewolf-inspect',actor:seer});
    await batch(tasks,check,signal);
    if(humanAction.value||!state.value?.night.target)return;
@@ -100,6 +106,7 @@ export function useWerewolf(w:ViewModel){
    if(wolfNightReady(game.value!,state.value!))await commit([{type:'dawn'}],check);
    return;
   }
+  if(phase==='shot'){const actor=state.value!.shots[0];if(actor&&actor!=='player')await batch([{task:'werewolf-shoot',actor}],check,signal);return;}
   if(phase==='speech'||phase==='lastwords'){
    // Sequential requests: each speaker sees only already published messages.
    while(state.value?.phase===phase&&!humanAction.value){const actor=state.value.order[state.value.index];if(!actor)break;await batch([{task:'werewolf-speak',actor}],check,signal);}
@@ -113,7 +120,7 @@ export function useWerewolf(w:ViewModel){
  }
  const resume=()=>run(advance);
  function start(){return run(async(check,signal)=>{
-  if(picked.value.length!==5||picked.value.some(id=>!friends.value.some(f=>f.id===id)))throw Error('请选择5位已添加的好友，加上你一共6人。');
+  if(picked.value.length<5||picked.value.some(id=>!friends.value.some(f=>f.id===id)))throw Error('请至少选择5位已添加的好友，加上你至少6人。');
   const g=createWerewolf(['player',...picked.value].map(id=>({id,name:name(id)})),terminalAnchor(w.active!),[terminalStoryClock(w.state,w.active!.opening).label,terminalStoryClock(w.state,w.active!.opening).time].join(' '));
   await save(g,undefined,check);gameId.value=g.id;draft.value='';await advance(check,signal);
  });}
@@ -122,6 +129,7 @@ export function useWerewolf(w:ViewModel){
   if(mode==='speak'){if(!draft.value.trim())throw Error('请先输入发言。');action={type:'speak',actor:'player',text:draft.value.trim()};}
   else if(mode==='knife')action={type:'knife',target:target.value};
   else if(mode==='inspect')action={type:'inspect',actor:'player',target:target.value};
+  else if(mode==='guard'||mode==='shoot')action={type:mode,actor:'player',target:kind==='skip'?null:target.value};
   else if(mode==='vote')action={type:'vote',actor:'player',target:kind==='abstain'?null:target.value};
   else action={type:'medicine',actor:'player',save:kind==='save',poison:kind==='poison'?target.value:null};
   await commit([action],check);if(mode==='speak')draft.value='';await advance(check,signal);
