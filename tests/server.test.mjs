@@ -121,7 +121,7 @@ test('client roster, changed endpoints, missing keys and unconfigured embeddings
 test('persona helper calls model with world context and returns only validated player fields',async()=>{
   const response=await post('/api/persona',{wish:'想玩一个慢热的新生',draft:{name:'',spiritAnimal:'白猫',other:'喜欢安静'},profile,key:'synthetic-key'});assert.equal(response.status,200);
   const result=await response.json();assert.equal(result.persona.name,'林星');assert.equal(result.persona.spiritAnimal,'白猫');assert.ok(result.persona.other.includes('喜欢安静'));assert.ok(result.persona.other.includes('【背景故事】'));assert.deepEqual(Object.keys(result),['persona']);
-  const sent=calls.at(-1).payload.messages;assert.ok(sent[1].content.includes(source.world.greeting[0]));assert.ok(!sent[1].content.includes(source.characters[0].intro));
+  const sent=calls.at(-1).payload.messages,reference=JSON.parse(sent.at(-1).content).references;assert.ok(reference.world.greeting.includes(source.world.greeting[0]));assert.ok(!JSON.stringify(reference).includes(source.characters[0].intro));
   assert.equal(JSON.parse(sent.at(-1).content).current.spiritAnimal,'白猫');
 });
 test('invalid AI persona response or wish never returns partial/private fields',async()=>{
