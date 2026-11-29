@@ -120,7 +120,7 @@ export function useWerewolf(w:ViewModel){
  }
  const resume=()=>run(advance);
  function start(){return run(async(check,signal)=>{
-  if(picked.value.length<5||picked.value.some(id=>!friends.value.some(f=>f.id===id)))throw Error('请至少选择5位已添加的好友，加上你至少6人。');
+  if(picked.value.length<5||picked.value.length>15||picked.value.some(id=>!friends.value.some(f=>f.id===id)))throw Error('请选择5～15位已添加的好友，加上你共6～16人。');
   const g=createWerewolf(['player',...picked.value].map(id=>({id,name:name(id)})),terminalAnchor(w.active!),[terminalStoryClock(w.state,w.active!.opening).label,terminalStoryClock(w.state,w.active!.opening).time].join(' '));
   await save(g,undefined,check);gameId.value=g.id;draft.value='';await advance(check,signal);
  });}

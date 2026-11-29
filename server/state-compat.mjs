@@ -141,7 +141,6 @@ export function compatibleState(raw,card,state,options){
     for(const id of out.presentCharacterIds||[]){
       const patch=patches.get(id),before=known.get(id);
       if(before?.affinity===undefined&&patch?.affinity===undefined){
-        if(patch)patch.affinity=0;else out.characters.push({id,affinity:0});
         warn('STATE_AFFINITY_RETAINED');
       }
     }

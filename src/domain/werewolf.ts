@@ -2,7 +2,7 @@ import type {TerminalAnchor} from './terminalLedger';
 
 export type WolfRole='wolf'|'wolfKing'|'villager'|'seer'|'witch'|'guard'|'hunter';
 export const isWolf=(role:WolfRole)=>role==='wolf'||role==='wolfKing';
-export const WEREWOLF_MIN_PLAYERS=6;
+export const WEREWOLF_MIN_PLAYERS=6,WEREWOLF_MAX_PLAYERS=16;
 /** Six-player and twelve-player compositions reference NetEase. Other sizes are adaptations. */
 export function werewolfRoles(count:number):WolfRole[]{
  if(!Number.isSafeInteger(count)||count<WEREWOLF_MIN_PLAYERS)throw Error('狼人杀至少需要6人');
@@ -51,7 +51,7 @@ const id=(v:unknown):v is string=>str(v,128)&&!['host','__proto__','constructor'
 export const wolfRole=(g:WerewolfGame,who:string):WolfRole=>g.roles[g.seats.findIndex(s=>s.id===who)];
 const roles:WolfRole[]=['wolf','wolf','villager','villager','seer','witch'];
 export function createWerewolf(seats:WolfSeat[],anchor:TerminalAnchor,storyDate:string,hosted?:{hostId:string;invitationId:string}):WerewolfGame {
- if(seats.length<WEREWOLF_MIN_PLAYERS||(seats.some(p=>p.id==='player')?seats[0]?.id!=='player':!hosted?.hostId)||new Set(seats.map(s=>s.id)).size!==seats.length)fail();
+ if(seats.length<WEREWOLF_MIN_PLAYERS||seats.length>WEREWOLF_MAX_PLAYERS||(seats.some(p=>p.id==='player')?seats[0]?.id!=='player':!hosted?.hostId)||new Set(seats.map(s=>s.id)).size!==seats.length)fail();
  const shuffled=werewolfRoles(seats.length);
  for(let i=shuffled.length-1;i>0;i--){const range=i+1,limit=0x100000000-0x100000000%range;let n;do{n=crypto.getRandomValues(new Uint32Array(1))[0];}while(n>=limit);const j=n%range;[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];}
  const g:WerewolfGame={...hosted,version:2,id:crypto.randomUUID(),at:new Date().toISOString(),storyDate:storyDate||'剧情当前时间',anchor:clone(anchor),seats:clone(seats),roles:shuffled,actions:[]};validateWerewolf(g);return g;

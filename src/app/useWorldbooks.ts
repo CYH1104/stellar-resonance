@@ -1,3 +1,4 @@
+import {npcStoryWorldbooks} from '../domain/npcWorldbooks';
 import {computed,ref,type ComputedRef} from 'vue';
 import type {Preferences,Session} from '../domain/contracts';
 import {stateAt} from '../domain/story';
@@ -40,8 +41,8 @@ export function sessionLoreContext(s:Session,index:number,input:string,seed:stri
   return {messages,userName:s.persona.name,charName,persona:Object.values(s.persona).filter(v=>typeof v==='string').join('\n'),seed,actors,characterDescription,scenario:s.opening,generationType};
 }
 export function sessionLore(p:Preferences,s:Session,index:number,input:string,seed:string,charName:string,generationType='normal'){
-  return resolveWorldbooks((p.worldbooks||[]).filter(b=>(s.worldbookIds||[]).includes(b.id)),sessionLoreContext(s,index,input,seed,charName,generationType));
+  return resolveWorldbooks(npcStoryWorldbooks((p.worldbooks||[]).filter(b=>(s.worldbookIds||[]).includes(b.id))),sessionLoreContext(s,index,input,seed,charName,generationType));
 }
 export function sessionLoreAsync(p:Preferences,s:Session,index:number,input:string,seed:string,charName:string,generationType='normal',signal?:AbortSignal){
-  return runWorldbooks((p.worldbooks||[]).filter(b=>(s.worldbookIds||[]).includes(b.id)),sessionLoreContext(s,index,input,seed,charName,generationType),signal);
+  return runWorldbooks(npcStoryWorldbooks((p.worldbooks||[]).filter(b=>(s.worldbookIds||[]).includes(b.id))),sessionLoreContext(s,index,input,seed,charName,generationType),signal);
 }

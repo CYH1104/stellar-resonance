@@ -87,11 +87,11 @@ export function prepareMvuUpdates(state:WorldState,updates:unknown,candidates:un
   const ops=cleanOperations(updates),known=new Set(state.characters.map(c=>c.id));
   const registrations:MvuOperation[]=[],registered=new Set<string>();
   const registrationOps=new Set<MvuOperation>();
-  for(const op of ops){const p=pointer(op.path);if(p[0]==='characters'&&p.length===2&&['insert','add'].includes(op.op)&&!known.has(p[1])){const actor=newDynamicActor(op.value);if(actor.id!==p[1]||registered.has(actor.id))fail();registrations.push({...op,op:'insert',value:cleanJson({...actor,affinity:actor.affinity??0})});registrationOps.add(op);registered.add(actor.id);}}
+  for(const op of ops){const p=pointer(op.path);if(p[0]==='characters'&&p.length===2&&['insert','add'].includes(op.op)&&!known.has(p[1])){const actor=newDynamicActor(op.value);if(actor.id!==p[1]||registered.has(actor.id))fail();registrations.push({...op,op:'insert',value:cleanJson(actor)});registrationOps.add(op);registered.add(actor.id);}}
   const rows=Array.isArray(candidates)?candidates:object(candidates)?Object.entries(candidates).map(([id,v])=>object(v)?{...v,id:v.id??id}:v):[];
-  for(const row of rows){if(!object(row)||typeof row.id!=='string'||known.has(row.id)||registered.has(row.id))continue;let actor;try{actor=newDynamicActor(row);}catch{continue;}registrations.push({op:'insert',path:'/characters/'+actor.id.replace(/~/g,'~0').replace(/\//g,'~1'),value:cleanJson({...actor,affinity:actor.affinity??0})});registered.add(actor.id);}
+  for(const row of rows){if(!object(row)||typeof row.id!=='string'||known.has(row.id)||registered.has(row.id))continue;let actor;try{actor=newDynamicActor(row);}catch{continue;}registrations.push({op:'insert',path:'/characters/'+actor.id.replace(/~/g,'~0').replace(/\//g,'~1'),value:cleanJson(actor)});registered.add(actor.id);}
   const pending=ops.filter(op=>!registrationOps.has(op)),initialized=new Set<string>(),initializers:MvuOperation[]=[];
-  for(const op of pending){const p=pointer(op.path);if(p[0]!=='characters'||p.length!==3)continue;const before=state.characters.find(c=>c.id===p[1]);if(!before||Object.hasOwn(before,p[2])||initialized.has(op.path))continue;
+  for(const op of pending){const p=pointer(op.path);if(p[0]!=='characters'||p.length!==3)continue;const before=state.characters.find(c=>c.id===p[1])||(registrations.find(r=>r.path==='/characters/'+p[1])?.value as Record<string,Json>|undefined);if(!before||Object.hasOwn(before,p[2])||initialized.has(op.path))continue;
     if(op.op==='delta'&&p[2]==='affinity'){initializers.push({op:'insert',path:op.path,value:0});initialized.add(op.path);}
   }
   return [...registrations,...initializers,...pending];

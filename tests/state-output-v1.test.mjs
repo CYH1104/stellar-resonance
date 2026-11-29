@@ -92,3 +92,13 @@ test('audit and fractional values survive backup; old-range originals survive mi
 test('canonical ID/field whitespace recovers and conflicting aliases never overwrite the canonical field',()=>{
  const p=payload();p.characters[0].id=' npc-a ';p.characters[0]['spiritThought ']={action:'set',value:'冲突的猫想法'};const out=decode(p);assert.ok(out.stateUpdate.codes.includes('STATE_FIELD_CONFLICT'));assert.equal(commit(session(),out).characters[0].spiritThought,'旧猫想法');assert.equal(out.stateUpdate.affinityReviews[0].id,'npc-a');
 });
+
+test('first affinity is inferred from persona, missing judgment stays uninitialized, and accepted scores remain stable',()=>{
+ const s=state();delete s.characters[0].affinity;
+ const first=decode(payload({...row(82),affinity:{delta:82,reason:'玩家人设说明两人已是多年恋人，已有亲密信任。'}}),s);
+ assert.equal(commit(session(s),first).characters[0].affinity,82);
+ assert.ok(!first.stateUpdate.codes.includes('STATE_AFFINITY_LARGE_INCREASE'));
+ const missing=row();delete missing.affinity;const pending=commit(session(s),decode(payload(missing),s));
+ assert.equal(pending.characters[0].affinity,undefined);
+ const known=state();known.characters[0].affinity=0;assert.equal(commit(session(known),decode(payload(row(2)),known)).characters[0].affinity,2);
+});

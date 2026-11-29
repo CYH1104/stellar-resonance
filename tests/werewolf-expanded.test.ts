@@ -25,7 +25,7 @@ function speeches(g:WerewolfGame){while(['speech','lastwords'].includes(replayWe
 function vote(g:WerewolfGame,target:string|null){g=speeches(g);const s=replayWerewolf(g);return actWerewolf(g,[...s.order.map(actor=>({type:'vote' as const,actor,target:actor===target?null:target})),{type:'tally'}]);}
 function nextNight(g:WerewolfGame){return speeches(vote(g,null));}
 describe('multiplayer werewolf',()=>{
- it.each([6,7,8,9,10,11,12,13,15,20,36,101,301])('creates and validates %i players with unique gods',n=>{
+ it.each([6,7,8,9,10,11,12,13,14,15,16])('creates and validates %i players with unique gods',n=>{
   const g=expandedGame(n);validateWerewolf(g);expect(g.version).toBe(2);expect(g.roles).toHaveLength(n);expect(g.roles.filter(isWolf)).toHaveLength(Math.floor(n/3));
   for(const role of ['seer','witch','guard','hunter','wolfKing'])expect(g.roles.filter(r=>r===role).length).toBeLessThanOrEqual(1);
   const wolf=g.seats.find((p,i)=>isWolf(g.roles[i]))!.id,r=wolfRequest(g,'werewolf-council',wolf);validateWolfRequest(r);expect(r.actorIds).toHaveLength(Math.floor(n/3));
@@ -35,9 +35,9 @@ describe('multiplayer werewolf',()=>{
   expect(()=>werewolfRoles(5)).toThrow();expect(()=>werewolfRoles(Infinity)).toThrow();const g=expandedGame();g.roles[g.roles.indexOf('villager')]='guard';expect(()=>validateWerewolf(g)).toThrow();
   const h=expandedGame();h.seats[1].id='player';expect(()=>validateWerewolf(h)).toThrow();
  });
- it('keeps invitations open after six and accepts all selected friends in one request',()=>{
-  const g=expandedGame(36),members=g.seats.map(s=>s.id);const l:GameLobby={version:1,id:'room',kind:'werewolf',name:'狼人杀',style:'',at:g.at,anchor:g.anchor,initialMembers:['player'],requests:[{id:'request',helperId:'player',input:'一起玩',maxGuests:35,excludedIds:['player'],host:{accepted:true,reply:'邀请',friendEstimate:35,candidates:members.slice(1).map(id=>({id,basis:'memory',reason:'好友'})),selectedIds:members.slice(1)},guests:members.slice(1).map(id=>({id,accepted:true,reply:'参加'}))}]};
-  validateGameLobbies([l]);expect(lobbyReady(l)).toBe(true);expect(lobbyCapacity('werewolf')).toBe(Infinity);expect(lobbyCapacity('mahjong')).toBe(4);
+ it('preserves a historical over-cap lobby but cannot start it',()=>{
+  const g={...expandedGame(16),seats:Array.from({length:36},(_,i)=>({id:i?'p'+i:'player',name:'座位'+i}))},members=g.seats.map(s=>s.id);const l:GameLobby={version:1,id:'room',kind:'werewolf',name:'狼人杀',style:'',at:g.at,anchor:g.anchor,initialMembers:['player'],requests:[{id:'request',helperId:'player',input:'一起玩',maxGuests:35,excludedIds:['player'],host:{accepted:true,reply:'邀请',friendEstimate:35,candidates:members.slice(1).map(id=>({id,basis:'memory',reason:'好友'})),selectedIds:members.slice(1)},guests:members.slice(1).map(id=>({id,accepted:true,reply:'参加'}))}]};
+  validateGameLobbies([l]);expect(lobbyReady(l)).toBe(false);expect(lobbyCapacity('werewolf')).toBe(16);expect(lobbyCapacity('mahjong')).toBe(4);
  });
  it('guard blocks knife, cannot repeat, can reset with an empty guard',()=>{
   let g=expandedGame();const guard=who(g,'guard');g=nextNight(night(g,'player','player'));expect(replayWerewolf(g).alive).toContain('player');
@@ -83,8 +83,8 @@ it('last wolf king must finish shooting before the good-side victory is announce
  g=night(g,ordinary[0],null,false,ordinary[1]);g=vote(g,ordinary[2]);g=speeches(g);g=night(g,king);expect(replayWerewolf(g).phase).toBe('shot');expect(replayWerewolf(g).winner).toBeUndefined();
  g=actWerewolf(g,[{type:'shoot',actor:king,target:'player'}]);expect(replayWerewolf(g).alive).not.toContain('player');expect(replayWerewolf(g).winner).toBe('good');expect(replayWerewolf(g).phase).toBe('lastwords');g=speeches(g);expect(replayWerewolf(g).phase).toBe('complete');validateWerewolf(g);
 });
-it('repeated individual invitations do not impose a 100-request room size cap',()=>{
- const g=expandedGame(102),l:GameLobby={version:1,id:'large-room',kind:'werewolf',name:'大房间',style:'',at:g.at,anchor:g.anchor,initialMembers:['player'],requests:[]};
+it('preserves historical rooms with over one hundred invitation requests',()=>{
+ const g={...expandedGame(16),seats:Array.from({length:102},(_,i)=>({id:i?'p'+i:'player',name:'座位'+i}))},l:GameLobby={version:1,id:'large-room',kind:'werewolf',name:'大房间',style:'',at:g.at,anchor:g.anchor,initialMembers:['player'],requests:[]};
  const members=['player'];for(const seat of g.seats.slice(1)){l.requests.push({id:'invite-'+seat.id,helperId:'player',input:'一起玩',maxGuests:1,excludedIds:[...members],host:{accepted:true,reply:'邀请',friendEstimate:1,candidates:[{id:seat.id,basis:'memory',reason:'好友'}],selectedIds:[seat.id]},guests:[{id:seat.id,accepted:true,reply:'参加'}]});members.push(seat.id);}
- validateGameLobbies([l]);expect(lobbyReady(l)).toBe(true);
+ validateGameLobbies([l]);expect(lobbyReady(l)).toBe(false);
 });

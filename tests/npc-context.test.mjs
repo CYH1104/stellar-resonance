@@ -14,3 +14,7 @@ test('specialized landlord and mahjong routes accept NPC metadata without exposi
  const text=JSON.stringify(terminalPlan(card,data).messages);assert.ok(text.includes('OWN_GAME_PERSONA'));assert.ok(!text.includes('UNINVOLVED_SECRET'));data.context.npcProfiles=[];assert.doesNotThrow(()=>terminalPlan(card,data));
  }
 });
+
+test('automatic social review includes authored local NPCs and their relationship references',()=>{
+ const d=request();d.task='main-auto';d.mode='story-first';d.context.story='林星与玩家是多年恋人，今天见面时交换了终端码。';d.context.allowSocial=true;d.context.mainContext={initialized:true,groups:[],newGroupIds:['g1','g2','g3','g4','g5'],friendIds:[],courses:[]};const plan=terminalPlan(card,d);assert.ok(plan.roster.some(a=>a.id===id));assert.ok(JSON.stringify(plan.messages).includes('OWN_NPC_DETAILS'));assert.ok(JSON.stringify(plan.messages).includes('friendRequests'));
+});

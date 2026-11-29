@@ -17,7 +17,7 @@ export function normalizeStateFields(value,warn){
 export function outputManifest(state,options={}){
  const sceneSchema=Object.fromEntries(Object.values(scenePaths).map(path=>[path,{type:'string',clearable:false}]));
  const schema={};const visit=(v,path)=>{if(object(v)){for(const [k,x]of Object.entries(v))if(!k.startsWith('_'))visit(x,path+'/'+k.replace(/~/g,'~0').replace(/\//g,'~1'));}else schema[path]={type:Array.isArray(v)?'array':typeof v,clearable:false};};visit(state?.variables||{},'/custom');
- return {schemaVersion:'state-output-v1',requestId:options.requestId||'local-test',registeredCharacters:(state?.characters||[]).map(c=>({id:c.id,name:c.name,present:c.present,spiritAnimal:c.spiritAnimal})),requiredPlayerFields:state?.player?.spiritAnimal?['spiritThought']:[],requiredCharacterFields:['affinity','relationship','innerThought'],spiritRequiredIds:(state?.characters||[]).filter(c=>c.present&&c.spiritAnimal).map(c=>c.id),affinityRange:{min:-100,max:100},newCharacterAffinity:0,affinityIncreaseGuidance:{usualDeltas:[0.5,1],preferredMax:3,hardPerTurnCap:false},affinityDecreaseGuidance:{hardPerTurnCap:false},enabledTheaterSlots:(options.theaterSettings||[]).filter(t=>t.enabled!==false).map(t=>t.slot),customVariableSchema:{...schema,...sceneSchema,...Object.fromEntries(terminalCodeIds(state).map(id=>[terminalCodePath(id),{type:'string',clearable:false}]))},...(options.repairPlan?{repairOnly:options.repairPlan}:{})};
+ return {schemaVersion:'state-output-v1',requestId:options.requestId||'local-test',registeredCharacters:(state?.characters||[]).map(c=>({id:c.id,name:c.name,present:c.present,spiritAnimal:c.spiritAnimal,affinity:c.affinity,affinityInitialized:typeof c.affinity==='number'})),requiredPlayerFields:state?.player?.spiritAnimal?['spiritThought']:[],requiredCharacterFields:['affinity','relationship','innerThought'],spiritRequiredIds:(state?.characters||[]).filter(c=>c.present&&c.spiritAnimal).map(c=>c.id),affinityRange:{min:-100,max:100},newCharacterAffinity:"infer-from-persona-and-worldbooks",uninitializedAffinityIds:(state?.characters||[]).filter(c=>c.affinity===undefined).map(c=>c.id),affinityIncreaseGuidance:{usualDeltas:[0.5,1],preferredMax:3,hardPerTurnCap:false},affinityDecreaseGuidance:{hardPerTurnCap:false},enabledTheaterSlots:(options.theaterSettings||[]).filter(t=>t.enabled!==false).map(t=>t.slot),customVariableSchema:{...schema,...sceneSchema,...Object.fromEntries(terminalCodeIds(state).map(id=>[terminalCodePath(id),{type:'string',clearable:false}]))},...(options.repairPlan?{repairOnly:options.repairPlan}:{})};
 }
 /** V1 is converted once to existing absolute snapshots. No second affinity patch. */
 export function adaptStateOutput(raw,state,options,warn){
@@ -44,17 +44,17 @@ export function adaptStateOutput(raw,state,options,warn){
   let id=resolveActorId(state.characters,row),actor=state.characters.find(a=>a.id===id),fresh=false;
   if(blocked.has(id||row.id)){warn('STATE_DUPLICATE_CHARACTER');continue;}
   if(id&&row.id!==id)warn('STATE_CHARACTER_ID_NORMALIZED');
-  if(!actor){try{const facts=Object.fromEntries(Object.entries(row).filter(([key])=>!['affinity',...textFields].includes(key)));actor=newDynamicActor({...facts,affinity:0});id=actor.id;roster.push(actor);fresh=true;}catch{warn('STATE_UNKNOWN_CHARACTER_SKIPPED');continue;}}
+  if(!actor){try{const facts=Object.fromEntries(Object.entries(row).filter(([key])=>!['affinity',...textFields].includes(key)));actor=newDynamicActor(facts);id=actor.id;roster.push(actor);fresh=true;}catch{warn('STATE_UNKNOWN_CHARACTER_SKIPPED');continue;}}
   const allowed=['id','name','affinity',...textFields,...(fresh?['present','spiritAnimal','identity','mentalPowerLevel','primaryGender','secondaryGender','ability']:[])];
   for(const key of Object.keys(row))if(!allowed.includes(key)){warn('STATE_FIELD_SKIPPED');delete row[key];}
   const patch=fresh?{...actor}:{id};
   if(options.repairPlan&&!options.repairPlan.roster&&!options.repairPlan.affinityIds.includes(id)&&!options.repairPlan.spiritIds.includes(id)&&!options.repairPlan.textFields?.[id])continue;
   if(!options.repairPlan||options.repairPlan.affinityIds.includes(id)){
    const a=row.affinity,delta=typeof a?.delta==='string'&&/^-?\d+(?:\.\d+)?$/.test(a.delta.trim())?Number(a.delta):a?.delta;
-   if(object(a)&&Object.keys(a).every(k=>['delta','reason'].includes(k))&&typeof delta==='number'&&Number.isFinite(delta)&&Math.abs(delta)<=Number.MAX_SAFE_INTEGER&&reason(a.reason)&&typeof actor.affinity==='number'&&actor.affinity>=-100&&actor.affinity<=100){
-    const after=round(Math.min(100,Math.max(-100,actor.affinity+delta))),appliedDelta=round(after-actor.affinity);
-    patch.affinity=after;reviewed.push(id);records.push({id,before:actor.affinity,requestedDelta:delta,appliedDelta,after,reason:a.reason.trim(),bounded:appliedDelta!==delta});
-    if(delta>3)warn('STATE_AFFINITY_LARGE_INCREASE');
+   if(object(a)&&Object.keys(a).every(k=>['delta','reason'].includes(k))&&typeof delta==='number'&&Number.isFinite(delta)&&Math.abs(delta)<=Number.MAX_SAFE_INTEGER&&reason(a.reason)&&(actor.affinity===undefined||typeof actor.affinity==='number'&&actor.affinity>=-100&&actor.affinity<=100)){
+    const baseline=actor.affinity??0,after=round(Math.min(100,Math.max(-100,baseline+delta))),appliedDelta=round(after-baseline);
+    patch.affinity=after;reviewed.push(id);records.push({id,before:baseline,requestedDelta:delta,appliedDelta,after,reason:a.reason.trim(),bounded:appliedDelta!==delta});
+    if(actor.affinity!==undefined&&delta>3)warn('STATE_AFFINITY_LARGE_INCREASE');
    }else warn('STATE_ATTITUDE_REVIEW_MISSING');
   }
   for(const key of textFields){

@@ -1,6 +1,6 @@
 import {defaultUserPersonaReferences,userPersonaGenerationContext,mergeUserPersonaDraft,missingUserPersonaFields} from '../domain/userPersonaGeneration';
 import {openingWorldEntries} from '../domain/openingGeneration';
-import {npcRequestProfiles,npcTerminalActors} from '../domain/npcWorldbooks';
+import {npcRequestProfiles,npcTerminalActors,registerNpcActors,localNpcs} from '../domain/npcWorldbooks';
 import {storyMemoryInjection,terminalMemoryInjection} from '../domain/memoryInjection';
 import {orderedMemoryRecords,latestCommitmentEntries,currentCommitmentProjection} from '../domain/memoryCommitments';
 import {presetOutputParsing} from '../domain/outputParsing';
@@ -192,6 +192,12 @@ export function useWorkspace() {
   const gateway=():Gateway=>localService.value?http:preferences.mode==='demo'?mock:http;
   const active=computed(()=>sessions.value.find(s=>s.id===sessionId.value));
   const pendingRandomEvent=computed(()=>randomEventsAvailable&&(active.value?.turns.some(t=>awaitingSpecialEvent(t.randomEvent))||false));
+  // Reconcile authored NPCs on selection/settings changes, never during generation or restore.
+  const localNpcRevision=computed(()=>JSON.stringify(localNpcs(preferences.worldbooks||[])));
+  watch([()=>active.value?.id,localNpcRevision,()=>loading.value,()=>busy.value,()=>terminalBusy.value,()=>backupWorking.value],()=>{
+    if(!storageReady||loading.value||busy.value||terminalBusy.value||backupWorking.value||restoreInterrupted.value||!active.value)return;
+    const registered=registerNpcActors(active.value,preferences.worldbooks||[]),codesAdded=ensureTerminalCodes(active.value);if(registered||codesAdded)void safePersist();
+  });
   const state=computed(()=>active.value?stateAt(active.value):undefined);
   const replayWarnings=computed(()=>{if(!active.value)return [];stateAt(active.value);return replayIssues(active.value);});
   const memories=computed(()=>active.value?visibleMemories(active.value):[]);
@@ -352,7 +358,7 @@ export function useWorkspace() {
     if(!authorized.value){problem.value='请先验证访问资格';return;}
     if(!ensureApiConfiguration())return;
     creatingGame.value=true;
-    try{const session=newSession(name,persona,opening);session.memoryEngine='candidate';session.worldbookIds=[...(preferences.defaultWorldbookIds||[])];if(localService.value){const game=await http.newGame(copy(persona));session.initial=game.initial;session.memoryEngine='candidate';session.opening=opening.trim()||game.opening;session.sourceDataset=game.dataset;}ensureTerminalCodes(session);rememberInput();sessions.value.unshift(session);sessionId.value=session.id;panel.value='story';input.value='';problem.value='';await safePersist();}catch(e){problem.value=message(e);}finally{creatingGame.value=false;}
+    try{const session=newSession(name,persona,opening);session.memoryEngine='candidate';session.worldbookIds=[...(preferences.defaultWorldbookIds||[])];if(localService.value){const game=await http.newGame(copy(persona));session.initial=game.initial;session.memoryEngine='candidate';session.opening=opening.trim()||game.opening;session.sourceDataset=game.dataset;}registerNpcActors(session,preferences.worldbooks||[]);ensureTerminalCodes(session);rememberInput();sessions.value.unshift(session);sessionId.value=session.id;panel.value='story';input.value='';problem.value='';await safePersist();}catch(e){problem.value=message(e);}finally{creatingGame.value=false;}
   }
   function open(id:string) {if(busy.value||backupWorking.value)return;if(!ensureApiConfiguration()){pendingSessionId.value=id;return;}rememberInput();pendingSessionId.value='';sessionId.value=id;panel.value='story';input.value=inputDrafts.get(id)??active.value?.draftInput??'';problem.value='';}
   function home() {if(busy.value||backupWorking.value)return;rememberInput();pendingSessionId.value='';sessionId.value='';panel.value='story';input.value='';}
@@ -442,8 +448,7 @@ export function useWorkspace() {
       await persist();
       const state=stateAt(session,boundary);
       const contacts=session.terminal?.contacts||[];
-      const knownIds=new Set([...(state.characters||[]),...contacts].map(a=>a.id));
-      const characters=npcTerminalActors(preferences.worldbooks||[],state.characters||[],contacts).filter(a=>knownIds.has(a.id));
+      const characters=npcTerminalActors(preferences.worldbooks||[],state.characters||[],contacts);
       const actorIds=[...new Set(characters.map(a=>a.id).filter(id=>id!=='player'))];
       const stageMode=socialOnly?'story-first':mode;
       const batch=await http.terminal({task:'main-auto',sessionId:session.id,turnId:turn.id,mode:stageMode,actorIds,input:turn.input.slice(0,2000),persona:copy(session.persona),context:{npcProfiles:npcRequestProfiles(preferences.worldbooks||[],actorIds),state:{characters,player:state.player},mainContext:planned.context,story:terminalStoryExcerpt(stageMode==='story-first'?variant?.text||'':'',16000),allowSocial:planned.plan.social}},p,apiKey,connection.signal) as import('../domain/terminalMain').TerminalMainBatch;

@@ -22,13 +22,13 @@ test('HTTP accepts guard, hunter, wolf king and more than six seats using one pr
  g=actWerewolf(g,[{type:'council',opinions:wolves.map(id=>({id,target:hunter,reason:'判断'})),target:hunter},{type:'inspect',actor:who(g,'seer'),target:'player'},{type:'guard',actor:who(g,'guard'),target:null},{type:'medicine',actor:who(g,'witch'),save:false,poison:null},{type:'dawn'}]);
  r=await post(wire(g,'werewolf-shoot',hunter));assert.equal(r.status,200);
  g=actWerewolf(g,[{type:'shoot',actor:hunter,target:king}]);r=await post(wire(g,'werewolf-shoot',king));assert.equal(r.status,200);
- const large=game(36);r=await post(wire(large,'werewolf-council',who(large,'wolf')));assert.equal(r.status,200);assert.equal((await r.json()).opinions.length,12);assert.equal(calls,4);
+ const large=game(16);r=await post(wire(large,'werewolf-council',who(large,'wolf')));assert.equal(r.status,200);assert.equal((await r.json()).opinions.length,5);assert.equal(calls,4);
  invalid=true;r=await post(wire(g,'werewolf-shoot',king));assert.equal(r.status,502);assert.equal(calls,5);assert.ok(!(await r.text()).includes('synthetic-key'));
  }finally{app.server.closeAllConnections();await new Promise(resolve=>app.server.close(resolve));}
 });
-test('direct invitation planner accepts a 302-seat werewolf roster while preserving other games limits',()=>{
- const g=game(302),characters=g.seats.slice(1).map(p=>({...p,identity:'学生'})),card={characters,world:{entries:[]}};
- const data={task:'game-friends-guest',actorIds:['p301'],persona:{name:'玩家'},input:'一起玩',context:{state:{characters},recruitment:{kind:'werewolf',mode:'joined',hostId:'player',room:{memberIds:g.seats.slice(0,-1).map(p=>p.id),openSeats:1}},memories:[]}};
- const plan=terminalPlan(card,data);assert.deepEqual(parseTerminalResult('{"id":"p301","accepted":true,"reply":"参加"}',plan),{id:'p301',accepted:true,reply:'参加'});
- data.context.recruitment.kind='mahjong';assert.throws(()=>terminalPlan(card,data));
+test('direct invitation planner accepts the sixteenth seat and refuses a seventeenth',()=>{
+ const g=game(16),characters=g.seats.slice(1).map(p=>({...p,identity:'学生'})),card={characters,world:{entries:[]}};
+ const data={task:'game-friends-guest',actorIds:['p15'],persona:{name:'玩家'},input:'一起玩',context:{state:{characters},recruitment:{kind:'werewolf',mode:'joined',hostId:'player',room:{memberIds:g.seats.slice(0,-1).map(p=>p.id),openSeats:1}},memories:[]}};
+ const plan=terminalPlan(card,data);assert.deepEqual(parseTerminalResult('{"id":"p15","accepted":true,"reply":"参加"}',plan),{id:'p15',accepted:true,reply:'参加'});
+ data.context.recruitment.room.memberIds=g.seats.map(p=>p.id);assert.throws(()=>terminalPlan(card,data));data.context.recruitment.kind='mahjong';assert.throws(()=>terminalPlan(card,data));
 });
