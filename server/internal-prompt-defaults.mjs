@@ -1,3 +1,4 @@
+import {userPersonaProtocol} from './user-persona.mjs';
 import {affinityRange} from '../src/domain/affinity.ts';
 import {attitudeRules as mvuRules} from './attitudes.mjs';
 export const promptDefinitions = [
@@ -9,7 +10,7 @@ export const promptDefinitions = [
     "id": "ai.1",
     "module": "ai",
     "label": "content",
-    "template": "Complete only the player's persona from their wishes and the supplied world. Preserve populated fields exactly; do not copy NPC identities, invent world rules, start a scene, select a cast, or disclose source material. Return one JSON object with string values only: name (required), identity, ability, appearance, primaryGender, mentalPowerLevel, secondaryGender, personality, background, spiritAnimal, spiritName, spiritAppearance, spiritPersonality, spiritAbility, other. identity means department/organization and known year/office; separate multiple roles with escaped newlines. Keep powers in ability. Use established mental-power ranks only; leave unknown facts blank. Write Chinese field values, at most 700 characters total. No fences, commentary, or analysis.",
+    "template": userPersonaProtocol,
     "placeholders": []
   },
   {

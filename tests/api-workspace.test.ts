@@ -1,3 +1,4 @@
+import {completeNpcFixture} from './fixtures/npc-persona';
 // Keep dormant random-event behavior covered independently of its production availability.
 vi.mock('../src/domain/featureAvailability',()=>({randomEventsAvailable:true}));
 ﻿import {exportApiSettings} from '../src/domain/apiTransfer';
@@ -735,4 +736,15 @@ it('coalesces new-save draft typing and flushes it on route change',async()=>{
  const w=await workspace();await vi.advanceTimersByTimeAsync(2000);const write=vi.mocked(IndexedDbRepository.prototype.writeEditorDraft);write.mockClear();
  for(let i=0;i<8;i++){w.newGameDraft.opening+='字';await vi.advanceTimersByTimeAsync(650);}expect(write).not.toHaveBeenCalled();
  w.panel.value='settings';await nextTick();await vi.waitFor(()=>expect(write).toHaveBeenCalledTimes(1));expect(JSON.parse(write.mock.calls[0][1]!).opening).toBe('字'.repeat(8));await vi.advanceTimersByTimeAsync(20000);expect(write).toHaveBeenCalledTimes(1);
+});
+
+
+it('user AI completion fills extended notes without replacing handwritten fields or the initial draft on failure',async()=>{
+ const w=await workspace();fill(w);await w.confirmAllApis();
+ Object.assign(w.newGameDraft.persona,{name:'固定姓名',personality:'自己的性格',other:'手填备注\n信息素：雨后松木'});w.newGameDraft.wish='详细成年玩家';
+ const assist=vi.spyOn(HttpGateway.prototype,'assistPersona').mockResolvedValue(completeNpcFixture());await w.assistPersona();
+ expect(w.newGameDraft.persona.name).toBe('固定姓名');expect(w.newGameDraft.persona.personality).toBe('自己的性格');expect(w.newGameDraft.persona.other).toContain('手填备注');expect(w.newGameDraft.persona.other).toContain('信息素：雨后松木');expect(w.newGameDraft.persona.other).toContain('【家庭背景】');
+ Object.assign(w.newGameDraft.persona,{spiritAbility:'',other:'仅保留原文'});const before=JSON.stringify(w.newGameDraft.persona);
+ assist.mockResolvedValue({...completeNpcFixture(),spiritAbility:'',other:''});await w.assistPersona();
+ expect(JSON.stringify(w.newGameDraft.persona)).toBe(before);expect(w.problem.value).toContain('精神体能力');expect(assist).toHaveBeenCalledTimes(2);
 });

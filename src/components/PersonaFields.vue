@@ -35,7 +35,7 @@ const departments=['领航者 · 星舰指挥与战略系','破军 · 机甲驾�
         <label>性格<AutoTextarea v-model="model.personality" rows="2" /></label>
         <label class="file-wide">背景<AutoTextarea v-model="model.background" rows="3" /></label>
         <label v-if="model.rawText" class="file-wide">原文人设<AutoTextarea v-model="model.rawText" rows="8" /></label>
-        <label>同人文配对偏好<select v-model="model.pairingPreference"><option value="">按明确人设判断／暂未指定</option><option v-if="subject==='NPC'" value="未指定">未指定／不限制</option><option value="BL-攻">BL · {{subject==='NPC'?'NPC':'user'}} 为攻</option><option value="BL-受">BL · {{subject==='NPC'?'NPC':'user'}} 为受</option><option value="BG">BG</option><option value="GB">GB</option></select></label>
+        <label>同人文配对偏好<select v-model="model.pairingPreference"><option value="">按明确人设判断／暂未指定</option><option value="未指定">未指定／不限制</option><option value="BL-攻">BL · {{subject==='NPC'?'NPC':'user'}} 为攻</option><option value="BL-受">BL · {{subject==='NPC'?'NPC':'user'}} 为受</option><option value="BG">BG</option><option value="GB">GB</option></select></label>
         <label class="file-wide">其他<AutoTextarea v-model="notes" rows="3" placeholder="其他想补充的设定、关系或偏好，可留空" /></label>
         </template>
         <label v-else class="file-wide">自定义人设<AutoTextarea v-model="customText" rows="10" placeholder="除上方状态栏资料外，所有人设自由写在这里，包括异能、外貌、性格、背景、关系网、精神体细节和偏好，无需分项填写。" /></label>

@@ -1,3 +1,4 @@
+import {completeUserPersona} from './user-persona.mjs';
 import {buildOpeningMessages,parseOpeningResult} from './opening-generation.mjs';
 import {cleanOutputParsing,outputParsingTags} from '../src/domain/outputParsing.ts';
 import {createCloudBackup} from './cloud-backup.mjs';
@@ -246,8 +247,9 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
           const controller=new AbortController();response.on('close',()=>controller.abort());
           const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]);
           const upstream=await openCompletion({connection:selected,key:data.key,profile:data.profile,messages,signal,fetchImpl});
-          let content='';for await(const chunk of completionChunks(upstream,{signal})){signal.throwIfAborted();content+=chunk;if(content.length>(data.npcGeneration?32000:16000))throw modelError(502,'INVALID_PERSONA_RESULT');}
-          signal.throwIfAborted();const generated=parsePersonaResult(content);json(response,200,{persona:data.npcGeneration?completeNpcPersona(data.draft,generated):generated});return;
+          const maxPersonaLength=data.npcGeneration?32000:Math.max(32000,JSON.stringify(data.draft).length+32000);
+          let content='';for await(const chunk of completionChunks(upstream,{signal})){signal.throwIfAborted();content+=chunk;if(content.length>maxPersonaLength)throw modelError(502,'INVALID_PERSONA_RESULT');}
+          signal.throwIfAborted();const generated=parsePersonaResult(content);json(response,200,{persona:data.npcGeneration?completeNpcPersona(data.draft,generated):completeUserPersona(data.draft,generated)});return;
         }
         if(path==='/api/place'){const place=source.places.find(p=>p.id===data.id);if(!place)throw modelError(404,'PLACE_NOT_FOUND');json(response,200,{id:place.id,name:place.name,description:place.intro||place.note});return;}
         if(path==='/api/generate'){
@@ -336,7 +338,7 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
       const validStatus=Number.isInteger(failure.status)&&failure.status>=400&&failure.status<=599;
       const status=validStatus?failure.status:500;
       const code=validStatus&&typeof failure.code==='string'&&failure.code?failure.code:'SERVER_ERROR';
-      json(response,status,{code,...(code==='INCOMPLETE_NPC_PERSONA'&&Array.isArray(failure.missingNpcFields)?{missingNpcFields:failure.missingNpcFields}:{}),...completionFailureFields(failure),...(typeof failure.raw==='string'?{raw:failure.raw.slice(0,48000)}:{}),...(code.startsWith('CLOUD_')&&typeof failure.cloudDetail==='string'?{cloudDetail:failure.cloudDetail}:{}),...(code.startsWith('CLOUD_')&&typeof failure.cloudStep==='string'?{cloudStep:failure.cloudStep}:{})});
+      json(response,status,{code,...(code==='INCOMPLETE_NPC_PERSONA'&&Array.isArray(failure.missingNpcFields)?{missingNpcFields:failure.missingNpcFields}:{}),...(code==='INCOMPLETE_USER_PERSONA'&&Array.isArray(failure.missingUserFields)?{missingUserFields:failure.missingUserFields}:{}),...completionFailureFields(failure),...(typeof failure.raw==='string'?{raw:failure.raw.slice(0,48000)}:{}),...(code.startsWith('CLOUD_')&&typeof failure.cloudDetail==='string'?{cloudDetail:failure.cloudDetail}:{}),...(code.startsWith('CLOUD_')&&typeof failure.cloudStep==='string'?{cloudStep:failure.cloudStep}:{})});
     }
   }));
   let accountsClosed=false;const closeAccounts=()=>{if(!accountsClosed){accountsClosed=true;accounts?.close();}};

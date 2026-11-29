@@ -13,7 +13,7 @@ test('NPC generation has its own complete protocol and respects every reference 
  assert.ok(!text.includes('700 characters'));assert.ok(!text.includes('BUILTIN_LORE'));assert.ok(!text.includes('DISABLED_WORLD'));assert.ok(!text.includes('DISABLED_PRESET'));assert.ok(text.includes('SELECTED_USER'));
  for(const word of ['4500','童年_0_12岁','恋爱特质','精神体姓名','信息素','平等与相互尊重','生理反应类','尚未经历'])assert.ok(text.includes(word),word);
  const enabled=JSON.stringify(buildPersonaMessages({world:'BUILTIN_LORE'},'详细设计',{name:'手填'},{...context,worldbooks:true,preset:true}));assert.ok(enabled.includes('BUILTIN_LORE'));assert.ok(enabled.includes('DISABLED_WORLD'));assert.ok(enabled.includes('DISABLED_PRESET'));
- const legacy=JSON.stringify(buildPersonaMessages({world:'BUILTIN_LORE'},'玩家',{name:'玩家'}));assert.ok(legacy.includes('700 characters'));assert.ok(legacy.includes('BUILTIN_LORE'));
+ const legacy=JSON.stringify(buildPersonaMessages({world:'BUILTIN_LORE'},'玩家',{name:'玩家'}));assert.ok(!legacy.includes('700 characters'));assert.ok(legacy.includes('4500'));assert.ok(legacy.includes('BUILTIN_LORE'));
  assert.throws(()=>buildPersonaMessages({},'角色',{}, {...disabled,kind:'user'}),{code:'INVALID_NPC_REFERENCES'});
 });
 test('complete NPC output preserves handwritten values and rejects missing fields and oversized final profiles',()=>{

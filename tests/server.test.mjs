@@ -1,3 +1,4 @@
+import {completeNpcFixture} from './fixtures/npc-persona.ts';
 import {after,before,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -58,7 +59,7 @@ function fakeFetch(url,options){
     return new Response(JSON.stringify({choices:[{message:{content}}]}),{headers:{'Content-Type':'application/json'}});
   }
   if(payload.messages[0].content.startsWith('Complete only the player')){
-    const {wish}=JSON.parse(action);const persona=wish==='bad-persona'?{name:'新生',privateWorldbook:'不能返回'}:{name:'林星',appearance:'黑发',personality:'慢热',background:'入学新生',spiritAnimal:'白色小猫',other:'喜欢安静'};
+    const {wish}=JSON.parse(action);const persona=wish==='bad-persona'?{name:'新生',privateWorldbook:'不能返回'}:{...completeNpcFixture(),appearance:'黑发',personality:'慢热',background:'入学新生',spiritAnimal:'白色小猫'};
     return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(persona)}}]}),{headers:{'Content-Type':'application/json'}});
   }
   if(action==='auth-error')return new Response('Credential rejected synthetic-key',{status:401});
@@ -119,7 +120,7 @@ test('client roster, changed endpoints, missing keys and unconfigured embeddings
 });
 test('persona helper calls model with world context and returns only validated player fields',async()=>{
   const response=await post('/api/persona',{wish:'想玩一个慢热的新生',draft:{name:'',spiritAnimal:'白猫',other:'喜欢安静'},profile,key:'synthetic-key'});assert.equal(response.status,200);
-  const result=await response.json();assert.equal(result.persona.name,'林星');assert.equal(result.persona.spiritAnimal,'白色小猫');assert.equal(result.persona.other,'喜欢安静');assert.deepEqual(Object.keys(result),['persona']);
+  const result=await response.json();assert.equal(result.persona.name,'林星');assert.equal(result.persona.spiritAnimal,'白猫');assert.ok(result.persona.other.includes('喜欢安静'));assert.ok(result.persona.other.includes('【背景故事】'));assert.deepEqual(Object.keys(result),['persona']);
   const sent=calls.at(-1).payload.messages;assert.ok(sent[1].content.includes(source.world.greeting[0]));assert.ok(!sent[1].content.includes(source.characters[0].intro));
   assert.equal(JSON.parse(sent.at(-1).content).current.spiritAnimal,'白猫');
 });

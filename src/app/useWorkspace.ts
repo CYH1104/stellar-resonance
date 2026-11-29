@@ -1,3 +1,4 @@
+import {mergeUserPersonaDraft,missingUserPersonaFields} from '../domain/userPersonaGeneration';
 import {openingWorldEntries} from '../domain/openingGeneration';
 import {npcRequestProfiles,npcTerminalActors} from '../domain/npcWorldbooks';
 import {storyMemoryInjection,terminalMemoryInjection} from '../domain/memoryInjection';
@@ -50,7 +51,7 @@ import {apiAddress,type LocalApiCredentials} from '../storage/apiCredentials';
 import {drawSpecialEvent,awaitingSpecialEvent} from '../domain/randomEvents';
 import { MockGateway } from '../gateway/mock';
 import { HttpGateway } from '../gateway/http';
-import { blankPersona, mergePersonaDraft, normalizePersona } from '../domain/persona';
+import { blankPersona, normalizePersona } from '../domain/persona';
 import {activePromptEntries,importTavernPreset,exportTavernPreset,presetGroups,setId,cleanSampling,pinnedPromptIds,reorderPresetEntries,newPresetEntries} from '../domain/presets';
 import {defaultTheaters,visibleTheaters} from '../domain/theaters';
 import {apiConfigurationIssues,apiFieldIssues,auxiliaryApis,requiredApis,storyApi,taskApi,terminalApiIssues,textApiTasks} from '../domain/apis';
@@ -118,7 +119,7 @@ export function useWorkspace() {
     if(!ensureApiConfiguration())return;
     if(!connectionReady(p)||!key(p)){problem.value='请先在 API 设置确认人设接口，草稿会保留。';panel.value='settings';return;}
     workingPersona.value=true;problem.value='';personaNotice.value='AI 正在结合世界观补全人设…';personaController=new AbortController();
-    try{const result=await http.assistPersona(wish,copy(draft),copy(p),key(p),personaController.signal,...(npcGeneration?[copy(npcGeneration)]:[]));personaController.signal.throwIfAborted();personaNotice.value='已补全空白栏位，原有内容保留。请检查后保存。';return result;}
+    try{const result=await http.assistPersona(wish,copy(draft),copy(p),key(p),personaController.signal,...(npcGeneration?[copy(npcGeneration)]:[]));personaController.signal.throwIfAborted();if(!npcGeneration){const missing=missingUserPersonaFields(mergeUserPersonaDraft(draft,result));if(missing.length)throw Error('AI 尚未填写完整 user 人设，原表格已保留。缺少：'+missing.join('、'));}personaNotice.value='已补齐全部表单与「其他」详细设定，原有内容保留。';return result;}
     catch(e){personaNotice.value='现有表格已保留。';problem.value=personaController.signal.aborted?'已取消人设生成，表格未修改。':message(e);}
     finally{workingPersona.value=false;personaController=undefined;}
   }
@@ -144,7 +145,7 @@ export function useWorkspace() {
   onScopeDispose(stopOpening);
   async function assistPersona(){
     const result=await assistPersonaDraft(newGameDraft.wish,newGameDraft.persona);
-    if(result)Object.assign(newGameDraft.persona,mergePersonaDraft(newGameDraft.persona,result));
+    if(result)Object.assign(newGameDraft.persona,mergeUserPersonaDraft(newGameDraft.persona,result));
   }
   const credentials=reactive<Record<string,string>>({});
   watch(()=>{const p=preferences.profiles.find(p=>p.id===(preferences.forumReplyProfile||preferences.mainProfile));return[p?.apiBaseUrl,p?.model,credentials[p?.id||'']];},()=>forumController?.abort());

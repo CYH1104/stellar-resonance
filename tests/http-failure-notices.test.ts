@@ -98,3 +98,10 @@ it('keeps NPC missing-field details in the canonical notice without labelling lo
  expect(notice.message).toContain('AI 尚未填写完整 NPC 人设');expect(notice.message).toContain('缺少：精神体能力、其他／背景故事');
  expect(notice.message).toContain('本机后台');expect(notice.message).not.toContain('上游模型服务');expect(notice.message).not.toContain('synthetic-key');expect(notice.message).not.toContain('model.example');
 });
+
+
+it('shows user persona missing sections and preserves actionable retry detail',async()=>{
+ vi.spyOn(globalThis,'fetch').mockResolvedValue(jsonResponse(502,{code:'INCOMPLETE_USER_PERSONA',missingUserFields:['精神体能力','其他／背景故事']}));
+ await expect(new HttpGateway().assistPersona('详细玩家',{name:'原姓名'} as never,profile,'synthetic-key',new AbortController().signal)).rejects.toThrow('缺少：精神体能力、其他／背景故事');
+ const notice=httpFailureNotice(seen[0]!)!;expect(notice.message).toContain('AI 尚未填写完整 user 人设');expect(notice.message).not.toContain('synthetic-key');
+});
