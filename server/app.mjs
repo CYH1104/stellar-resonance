@@ -48,7 +48,7 @@ import {stripReasoning} from '../src/domain/reasoning.ts';
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg'};
 const safeString=(value,max)=>typeof value==='string'&&value.length<=max;
 
-export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,card,host='127.0.0.1',publicOrigin='',authRequired=host!=='127.0.0.1',privateDir=resolve(projectRoot,'server/private'),accountDirectory,invitesRequired=true,editorPort=8808,channel='test',instanceName='',releaseDir='',identityRoot=''}){
+export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,card,host='127.0.0.1',publicOrigin='',authRequired=host!=='127.0.0.1',privateDir=resolve(projectRoot,'server/private'),accountDirectory,invitesRequired=true,editorPort=8808,channel='test',instanceName='',releaseDir='',identityRoot='',relayLookup}){
   let external;
   if(publicOrigin){external=new URL(publicOrigin);if(!['http:','https:'].includes(external.protocol)||external.username||external.password||external.pathname!=='/'||external.search||external.hash)throw Error('INVALID_PUBLIC_ORIGIN');}
   if(host!=='127.0.0.1'&&(!external||!authRequired))throw Error('PUBLIC_SERVER_REQUIRES_ORIGIN_AND_AUTH');
@@ -71,7 +71,9 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
   // 身份仍按真实项目根计算：从发布快照运行的实例必须和部署脚本、启动器认出彼此。
   const projectId=createHash('sha256').update(identityRoot||projectRoot).digest('hex').slice(0,16),instance=randomBytes(16).toString('hex');
   const accounts=authRequired?await createAccounts({directory:accountDir,requireInvite:invitesRequired}):null;
-  const relayPolicy=createRelayPolicy(resolve(accountDir,'relay-policy.json'),{required:authRequired,enabled:channel!=='test'});
+  const relayPolicy=createRelayPolicy(resolve(accountDir,'relay-policy.json'),{
+    required:authRequired,enabled:channel!=='test',publicOnly:authRequired&&!!external&&channel==='stable',lookup:relayLookup,
+  });
   fetchImpl=relayPolicy.guard(fetchImpl);
   const editorGateway=await createEditorGateway({projectRoot:runtimeRoot,privateDir:dataDir,editorPort,accounts,relayPolicy,editorCookie,gameOrigin:()=>external?.origin||`http://127.0.0.1:${server.address()?.port||port}`,protectedAccess:authRequired,secure:external?.protocol==='https:'});
   const capabilities={continue:true,keyRequired:true,embeddings:true,terminal:terminalEnabled,channel};
@@ -341,7 +343,7 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
       json(response,status,{code,...(code==='INCOMPLETE_NPC_PERSONA'&&Array.isArray(failure.missingNpcFields)?{missingNpcFields:failure.missingNpcFields}:{}),...(code==='INCOMPLETE_USER_PERSONA'&&Array.isArray(failure.missingUserFields)?{missingUserFields:failure.missingUserFields}:{}),...completionFailureFields(failure),...(typeof failure.raw==='string'?{raw:failure.raw.slice(0,48000)}:{}),...(code.startsWith('CLOUD_')&&typeof failure.cloudDetail==='string'?{cloudDetail:failure.cloudDetail}:{}),...(code.startsWith('CLOUD_')&&typeof failure.cloudStep==='string'?{cloudStep:failure.cloudStep}:{})});
     }
   }));
-  let accountsClosed=false;const closeAccounts=()=>{if(!accountsClosed){accountsClosed=true;accounts?.close();}};
+  let accountsClosed=false;const closeAccounts=()=>{if(!accountsClosed){accountsClosed=true;accounts?.close();void relayPolicy.close();}};
   server.once('close',closeAccounts);server.once('error',closeAccounts);
   // 运行中的实例登记自己的快照：清理旧快照时必须保护正在服务的版本。
   const releaseHandle=releaseDir?await markReleaseActive(runtimeRoot).catch(()=>undefined):undefined;

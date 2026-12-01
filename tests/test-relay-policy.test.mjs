@@ -18,12 +18,12 @@ const generation={sessionId:'relay-session',turnId:'relay-turn',persona:{name:'æ
 const close=async app=>{if(!app)return;app.server.closeAllConnections();await new Promise(done=>app.server.close(done));};
 const cookieOf=response=>{const header=response.headers.get('set-cookie');assert.ok(header,'the real auth/bootstrap route sets a cookie');return header.split(';')[0];};
 
-async function start(channel,privateDir){
+async function start(channel,privateDir,options={}){
  const policyFile=resolve(privateDir,'accounts/relay-policy.json');
  await mkdir(resolve(privateDir,'accounts'),{recursive:true});
  await writeFile(policyFile,JSON.stringify({version:1,origins:[unrelated]}));
  const calls=[];
- const app=await createLocalServer({projectRoot:root,port:0,card,channel,privateDir,authRequired:true,invitesRequired:false,fetchImpl:async(url,options={})=>{
+ const app=await createLocalServer({projectRoot:root,port:0,card,channel,privateDir,authRequired:true,invitesRequired:false,...options,fetchImpl:async(url,options={})=>{
   // Every non-local network request is intercepted here: no real key or upstream is used.
   const target=new URL(String(url));assert.equal(target.origin,new URL(relay).origin);assert.equal(options.redirect,'error');
   calls.push({url:target.href,method:options.method||'GET',body:options.body?JSON.parse(options.body):undefined});
@@ -78,6 +78,53 @@ test('authenticated test channel bypasses an unrelated relay policy for connecti
   assert.equal(stable.calls.length,0,'stable policy rejection occurs before any upstream fetch');
   assert.deepEqual(JSON.parse(await readFile(tested.policyFile,'utf8')),{version:1,origins:[unrelated]},'test bypass does not mutate its policy file');
  }finally{await close(stable?.app);await close(tested?.app);await rm(directory,{recursive:true,force:true});}
+});
+
+test('public stable permits user relays and blocks local model addresses before making an upstream request',async()=>{
+ const directory=await mkdtemp(resolve(tmpdir(),'public-stable-relay-'));
+ let stable;
+ try{
+  stable=await start('stable',directory,{
+   publicOrigin:'http://stable.example:8807',
+   relayLookup:async hostname=>hostname==='private-relay.example'
+    ?[{address:'10.20.30.40',family:4}]
+    :[{address:'8.8.8.8',family:4}],
+  });
+  const editorKey=await editorAccessKey(root,directory);
+  const login=await fetch(stable.base+'/editor/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:editorKey})});
+  const script=await fetch(stable.base+'/editor/accounts.js',{headers:{Cookie:cookieOf(login)}});
+  assert.match(await script.text(),/^const relayPolicyEnabled=false;/);
+  for(const apiBaseUrl of ['http://localhost:11434/v1','http://127.0.0.1:11434/v1','http://[::1]/v1','https://192.168.1.2/v1','https://[fd00::1]/v1','https://private-relay.example/v1']){
+   const response=await stable.post('/api/connection',{profileId:profile.id,apiBaseUrl});
+   assert.equal(response.status,403,apiBaseUrl);
+   assert.equal((await response.json()).code,'API_PUBLIC_ORIGIN_REQUIRED');
+  }
+  assert.equal(stable.calls.length,0);
+  await writeFile(stable.policyFile,'unavailable policy');
+  assert.equal((await stable.post('/api/connection',{profileId:profile.id,apiBaseUrl:relay})).status,200);
+  const models=await stable.post('/api/models',{apiBaseUrl:relay,key});
+  assert.equal(models.status,200);
+  assert.deepEqual(await models.json(),{models:[profile.model]});
+  const generated=await stable.post('/api/generate',generation);
+  assert.equal(generated.status,200);assert.match(await generated.text(),/"type":"done"/);
+  assert.equal(await readFile(stable.policyFile,'utf8'),'unavailable policy');
+ }finally{await close(stable?.app);await rm(directory,{recursive:true,force:true});}
+});
+
+test('public-only policy rejects private DNS results at egress even after an earlier public resolution',async()=>{
+ let resolutions=0;
+ const policy=createRelayPolicy('unused-policy.json',{publicOnly:true,lookup:async()=>++resolutions===1
+  ?[{address:'8.8.8.8',family:4}]
+  :[{address:'127.0.0.1',family:4}],
+ });
+ try{
+  const guarded=policy.guard(fetch);
+  await assert.rejects(guarded('https://relay-address-change.example/v1',{signal:AbortSignal.timeout(3000)}),error=>error.cause?.code==='API_PUBLIC_ORIGIN_REQUIRED');
+  assert.equal(resolutions,2);
+  for(const url of ['https://127.0.0.2','https://[::ffff:7f00:1]','https://169.254.169.254','https://100.100.100.200']){
+   await assert.rejects(policy.assert(url),{code:'API_PUBLIC_ORIGIN_REQUIRED'});
+  }
+ }finally{await policy.close();}
 });
 
 test('disabled relay policy bypasses malformed persisted policy without reading it but still rejects invalid URL values',async()=>{

@@ -58,7 +58,7 @@ test('public mode requires accounts and a configured origin; game APIs and HTML 
     await assert.rejects(createLocalServer({projectRoot:root,host:'0.0.0.0',authRequired:false,publicOrigin:'http://game.example:8807'}),/PUBLIC_SERVER/);
     await assert.rejects(createLocalServer({projectRoot:root,host:'0.0.0.0'}),/PUBLIC_SERVER/);
     const card=JSON.parse(await readFile(resolve(root,'server/example/feature-demo.json'),'utf8'));
-    app=await createLocalServer({projectRoot:root,port:0,host:'0.0.0.0',publicOrigin:'http://game.example:8807',channel:'stable',authRequired:true,invitesRequired:false,accountDirectory:directory,card});
+    app=await createLocalServer({projectRoot:root,port:0,host:'0.0.0.0',publicOrigin:'http://game.example:8807',channel:'stable',authRequired:true,invitesRequired:false,accountDirectory:directory,card,relayLookup:async()=>[{address:'8.8.8.8',family:4}]});
     const base='http://127.0.0.1:'+await app.start();
     const post=(path,data,cookie='',headers={})=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json',Cookie:cookie,...headers},body:JSON.stringify(data)});
     assert.equal((await fetch(base+'/terminal',{redirect:'manual'})).headers.get('location'),'/login');
@@ -74,13 +74,13 @@ test('public mode requires accounts and a configured origin; game APIs and HTML 
     const user=(await registration.json()).user;
     const terminal=await fetch(base+'/terminal',{headers:{Cookie:cookie}});assert.equal(terminal.status,200);const html=await terminal.text();assert.ok(html.includes(user.id));assert.match(html,/\/auth\/account.js/);assert.ok(!html.includes('synthetic-pass'));
     const bootstrap=await fetch(base+'/api/bootstrap',{headers:{Cookie:cookie}});assert.equal(bootstrap.status,200);const apiCookie=bootstrap.headers.get('set-cookie').split(';')[0];
-    assert.equal((await post('/api/connection',{profileId:'main',apiBaseUrl:'https://relay.example:8443/v1'},cookie+'; '+apiCookie)).status,403);
+    assert.equal((await post('/api/connection',{profileId:'main',apiBaseUrl:'http://localhost:11434/v1'},cookie+'; '+apiCookie)).status,403);
     assert.equal((await post('/editor/api/accounts/relay-policy',{origins:['https://relay.example:8443']},cookie)).status,401);
     const adminLogin=await post('/editor/login',{key:await editorAccessKey(root)}),admin=adminLogin.headers.get('set-cookie').split(';')[0];
     const policySaved=await post('/editor/api/accounts/relay-policy',{origins:['https://relay.example:8443/v1/chat/completions']},admin);assert.equal(policySaved.status,200);const policyValue=await policySaved.json();assert.deepEqual(policyValue.origins,['https://relay.example:8443']);assert.ok(policyValue.officialOrigins.includes('https://api.deepseek.com'));
     assert.equal((await post('/editor/api/accounts/relay-policy',{origins:['https://relay.example/v1?key=synthetic']},admin)).status,400);
     assert.equal((await post('/api/connection',{profileId:'main',apiBaseUrl:'https://relay.example:8443/v1'},cookie+'; '+apiCookie)).status,200);
-    assert.equal((await post('/api/connection',{profileId:'other',apiBaseUrl:'https://relay.example/v1'},cookie+'; '+apiCookie)).status,403);
+    assert.equal((await post('/api/connection',{profileId:'other',apiBaseUrl:'https://10.0.0.7/v1'},cookie+'; '+apiCookie)).status,403);
     const relays=await readRelayRecords(resolve(directory,'accounts.sqlite'));
     assert.equal(relays.length,1);assert.equal(relays[0].email,user.email);assert.equal(relays[0].origin,'https://relay.example:8443');
     assert.equal((await post('/editor/api/accounts/relays',{},cookie+'; '+apiCookie)).status,401);
