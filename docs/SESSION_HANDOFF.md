@@ -234,3 +234,6 @@ bash scripts/update-server.sh http://43.138.251.91:8807
 可复制给新会话：
 
 > 请接手 `D:\QQ\QQ文件\星穹学院终端`，先读取 `docs\SESSION_HANDOFF.md` 和 `docs\SHARED_WORKFLOW.md`。最近已推送功能提交为 `e23b0a3ba5b38d00bb02dbe17534c364c384ea2e`，后续先核对远程 main。沿用当前学院风格、单次主 API 调用规则、浏览器存档和服务器覆盖更新流程，不擅自融合旧版本或删除隐藏楼层。然后按照我的新需求继续工作。
+
+
+2026-12-01：已依用户明确授权将9000实际狼人杀快照1fa57f2465bfaa7a发布到8807（排除你画我猜），9000保持不变。详细发布证据和本轮后续范围见 docs/handoffs/2026-12-01-room-updates.md。

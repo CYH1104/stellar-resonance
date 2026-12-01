@@ -30,41 +30,41 @@ onBeforeUnmount(()=>{document.removeEventListener('pointerdown',outside);window.
 <template>
  <header ref="root" class="workspace-navigation">
   <nav id="workspace-modules" aria-label="游戏模块">
-   <button v-for="tab in primary" :key="tab.id" :data-nav-id="tab.id" class="navigation-primary" :aria-label="tab.label" :title="tab.label" :disabled="blocked||((tab.id==='status'||tab.id==='theaters')&&!w.active)" :class="{selected:w.panel===tab.id}" @click="go(tab.id)"><component :is="tab.icon" :size="18" :stroke-width="1.2" aria-hidden="true" /><span class="navigation-primary-label">{{tab.label}}</span></button>
+   <button data-preview-nav v-for="tab in primary" :key="tab.id" :data-nav-id="tab.id" class="navigation-primary" :aria-label="tab.label" :title="tab.label" :disabled="blocked||((tab.id==='status'||tab.id==='theaters')&&!w.active)" :class="{selected:w.panel===tab.id}" @click="go(tab.id)"><component :is="tab.icon" :size="18" :stroke-width="1.2" aria-hidden="true" /><span class="navigation-primary-label">{{tab.label}}</span></button>
    <div v-for="name in ['创作配置','更多','存档']" :key="name" class="navigation-group">
-    <button :aria-expanded="group===name" :aria-controls="`navigation-${name}`" @click="toggleGroup(name)">{{name}} ▾</button>
+    <button data-preview-nav :aria-expanded="group===name" :aria-controls="`navigation-${name}`" @click="toggleGroup(name)">{{name}} ▾</button>
     <div v-show="group===name" :id="`navigation-${name}`" class="navigation-dropdown">
-     <template v-if="name==='创作配置'"><button v-for="tab in config" :key="tab.id" :disabled="blocked" @click="go(tab.id)">{{tab.label}}</button><button :disabled="blocked" @click="close();emit('personas')">人设档案</button><RegexPanel v-if="w.panel==='story'&&w.active" :w="w" /></template>
+     <template v-if="name==='创作配置'"><button data-preview-nav v-for="tab in config" :key="tab.id" :disabled="blocked" @click="go(tab.id)">{{tab.label}}</button><button data-preview-nav :disabled="blocked" @click="close();emit('personas')">人设档案</button><RegexPanel v-if="w.panel==='story'&&w.active" :w="w" /></template>
      <template v-else-if="name==='更多'">
       <button :aria-pressed="w.preferences.suggestionsEnabled!==false" :disabled="w.busy" @click="w.preferences.suggestionsEnabled=w.preferences.suggestionsEnabled===false">行动建议 · {{w.preferences.suggestionsEnabled!==false?'已开启':'已关闭'}}</button>
       <button :aria-pressed="w.hideFloors" @click="w.hideFloors=!w.hideFloors">自动隐藏楼层 · {{w.hideFloors?'已开启':'已关闭'}}</button>
-      <HiddenActorCards :w="w" /><button @click="go('format-errors')">运行日志</button>
+      <HiddenActorCards :w="w" /><button data-preview-nav @click="go('format-errors')">运行日志</button>
       <button :disabled="!w.active" @click="emit('reset')">恢复默认布局</button>
      </template>
-     <template v-else><button :disabled="blocked||w.busy||w.workingMemory" @click="close();emit('start')">新建存档</button><button :disabled="blocked||w.busy||w.workingMemory" @click="close();emit('resume')">切换存档</button><button :disabled="blocked" @click="go('saves')">导入 / 导出</button></template>
+     <template v-else><button data-preview-nav :disabled="blocked||w.busy||w.workingMemory" @click="close();emit('start')">新建存档</button><button data-preview-nav :disabled="blocked||w.busy||w.workingMemory" @click="close();emit('resume')">切换存档</button><button data-preview-nav :disabled="blocked" @click="go('saves')">导入 / 导出</button></template>
     </div>
    </div>
    <button v-if="w.terminalCapability" class="navigation-terminal navigation-secondary" :aria-pressed="w.preferences.terminalEnabled===true" :disabled="blocked||(w.busy&&w.preferences.terminalEnabled!==true)" @click="w.setTerminalEnabled(w.preferences.terminalEnabled!==true)">手机终端 · {{w.preferences.terminalEnabled===true?(w.terminalEnabled?'已开启':'配置未就绪'):'已关闭'}}</button>
-   <button class="navigation-cloud navigation-secondary" :disabled="blocked" @click="go('cloud-backup')">云端备份</button>
-   <button class="navigation-logs navigation-secondary" @click="go('format-errors')">运行日志</button>
+   <button data-preview-nav class="navigation-cloud navigation-secondary" :disabled="blocked" @click="go('cloud-backup')">云端备份</button>
+   <button data-preview-nav class="navigation-logs navigation-secondary" @click="go('format-errors')">运行日志</button>
    <a class="navigation-manual navigation-secondary" href="http://43.138.251.91:8809" target="_blank" rel="noopener noreferrer" @click="close">教程手册入口</a>
-   <button :disabled="blocked" class="navigation-home navigation-secondary" @click="close();emit('home')">{{embedded?'返回学院':'返回开场'}}</button>
+   <button data-preview-nav :disabled="blocked" class="navigation-home navigation-secondary" @click="close();emit('home')">{{embedded?'返回学院':'返回开场'}}</button>
    <div class="mobile-more">
-    <button type="button" class="mobile-more-trigger" :aria-expanded="mobileMore" aria-controls="navigation-mobile-more" aria-label="更多" title="更多" @click="mobileMore=!mobileMore;group=''">
+    <button data-preview-nav type="button" class="mobile-more-trigger" :aria-expanded="mobileMore" aria-controls="navigation-mobile-more" aria-label="更多" title="更多" @click="mobileMore=!mobileMore;group=''">
      <Settings :size="18" :stroke-width="1.2" aria-hidden="true" />
     </button>
     <div v-show="mobileMore" id="navigation-mobile-more" class="navigation-dropdown mobile-more-dropdown">
-     <button type="button" @click="openMobileGroup('创作配置')">创作配置</button>
-     <button type="button" @click="openMobileGroup('更多')">更多设置</button>
-     <button type="button" @click="openMobileGroup('存档')">存档</button>
-     <button v-if="w.terminalCapability" type="button" class="mobile-menu-terminal" :aria-pressed="w.preferences.terminalEnabled===true" :disabled="blocked||(w.busy&&w.preferences.terminalEnabled!==true)" @click="mobileMore=false;w.setTerminalEnabled(w.preferences.terminalEnabled!==true)">手机终端 · {{w.preferences.terminalEnabled===true?(w.terminalEnabled?'已开启':'配置未就绪'):'已关闭'}}</button>
-     <button type="button" :disabled="blocked" @click="go('cloud-backup')">云端备份</button>
-     <button type="button" @click="go('format-errors')">运行日志</button>
+     <button data-preview-nav type="button" @click="openMobileGroup('创作配置')">创作配置</button>
+     <button data-preview-nav type="button" @click="openMobileGroup('更多')">更多设置</button>
+     <button data-preview-nav type="button" @click="openMobileGroup('存档')">存档</button>
+     <button data-preview-nav v-if="w.terminalCapability" type="button" class="mobile-menu-terminal" :aria-pressed="w.preferences.terminalEnabled===true" :disabled="blocked||(w.busy&&w.preferences.terminalEnabled!==true)" @click="mobileMore=false;w.setTerminalEnabled(w.preferences.terminalEnabled!==true)">手机终端 · {{w.preferences.terminalEnabled===true?(w.terminalEnabled?'已开启':'配置未就绪'):'已关闭'}}</button>
+     <button data-preview-nav type="button" :disabled="blocked" @click="go('cloud-backup')">云端备份</button>
+     <button data-preview-nav type="button" @click="go('format-errors')">运行日志</button>
      <a class="mobile-menu-link" href="http://43.138.251.91:8809" target="_blank" rel="noopener noreferrer" @click="close">教程手册入口</a>
-     <button type="button" :disabled="blocked" @click="close();emit('home')">{{embedded?'返回学院':'返回开场'}}</button>
+     <button data-preview-nav type="button" :disabled="blocked" @click="close();emit('home')">{{embedded?'返回学院':'返回开场'}}</button>
     </div>
    </div>
-   <button type="button" class="mobile-home-trigger" :aria-label="embedded?'返回学院':'返回开场'" :title="embedded?'返回学院':'返回开场'" :disabled="blocked" @click="close();emit('home')">
+   <button data-preview-nav type="button" class="mobile-home-trigger" :aria-label="embedded?'返回学院':'返回开场'" :title="embedded?'返回学院':'返回开场'" :disabled="blocked" @click="close();emit('home')">
     <House :size="18" :stroke-width="1.2" aria-hidden="true" />
    </button>
   </nav>

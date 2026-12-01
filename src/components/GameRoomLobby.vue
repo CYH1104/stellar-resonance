@@ -10,7 +10,9 @@ import TerminalActorAvatar from './TerminalActorAvatar.vue';
 const props=defineProps<{w:ViewModel;kind:StoryGameKind;lobbyId?:string;existingRoomId?:string;initialTitle?:string;initialStyle?:string}>();
 const emit=defineEmits<{ready:[id:string];created:[id:string];back:[]}>();
 const u=reactive(useGameLobby(props.w)),title=ref(props.initialTitle||''),style=ref(props.initialStyle||''),picked=ref<string[]>([]),helper=ref(''),wanted=ref(''),message=ref('房间还缺人，可以帮忙邀请你认识的朋友吗？');
+const randomCount=ref(5);
 const roomBusy=computed(()=>u.blocked||!!u.pending),space=computed(()=>u.lobby?lobbyCapacity(u.lobby.kind)-u.members.length:0);
+watch(space,n=>{randomCount.value=Math.max(1,Math.min(randomCount.value,n));});
 watch(()=>props.lobbyId,id=>{u.lobbyId=id||'';},{immediate:true});
 watch(()=>props.existingRoomId,async id=>{if(id&&!props.lobbyId){const created=await u.create(props.kind,'','',id);if(created)emit('created',created);}},{immediate:true});
 async function create(){const id=await u.create(props.kind,title.value,style.value);if(id)emit('created',id);}
@@ -22,11 +24,11 @@ async function start(){const id=await u.start();if(id)emit('ready',id);}
  <template v-if="!u.lobby">
   <h3>创建{{storyGameNames[kind]}}房间</h3>
   <p>先建房，再邀请朋友。好友不够时，可以在房间里拜托好友帮忙联系他认识的人。</p>
-  <form @submit.prevent="create"><label>房间名称（可选）<input v-model="title" maxlength="60" :disabled="u.blocked"></label><p>仅用于区分已保存的房间，留空使用游戏名称。</p><label>聚会氛围（可选）<textarea v-model="style" maxlength="40" rows="3" :disabled="u.blocked"/></label><div class="presets" role="group" aria-label="聚会氛围预设"><button v-for="preset in ['搞笑','休闲','欢乐','暧昧']" :key="preset" type="button" :disabled="u.blocked" @click="style=preset">{{preset}}</button></div><p>影响角色邀请和互动的语气，不改变游戏规则。</p><button type="submit" :disabled="u.blocked">创建等候房间</button></form>
+  <form @submit.prevent="create"><label>房间名称（可选）<input v-model="title" maxlength="60" :disabled="u.blocked"></label><p>仅用于区分已保存的房间，留空使用游戏名称。</p><label>聚会氛围（可选）<textarea v-model="style" maxlength="40" rows="3" :disabled="u.blocked"/></label><div class="presets" role="group" aria-label="聚会氛围预设"><button data-preview-nav v-for="preset in ['搞笑','休闲','欢乐','暧昧']" :key="preset" type="button" :disabled="u.blocked" @click="style=preset">{{preset}}</button></div><p>影响角色邀请和互动的语气，不改变游戏规则。</p><button type="submit" :disabled="u.blocked">创建等候房间</button></form>
  </template>
  <template v-else>
   <header><h3>{{u.lobby.name}}</h3><span v-if="kind==='werewolf'">已入座 {{u.members.length}} / 16 人 · 6人起</span><span v-else-if="kind==='drawing'">已入座 {{u.members.length}} / 4 人 · 2人起</span><span v-else>等候入座 · {{u.members.length}} / {{gameSeatCount(kind)}} 人{{lobbyCapacity(kind)>gameSeatCount(kind)?'起':''}}</span></header>
-  <p v-if="kind==='drawing'">每房最多4人，随机顺序轮流画一轮，其余人一起猜。画手得知题目，猜题者只看当前画面。</p>
+  <p v-if="kind==='drawing'">每房最多4人，随机顺序轮流画一轮，其余人按1、2、3号座位依次猜。画手得知题目，猜题者只看当前画面。</p>
   <p v-if="kind==='werewolf'">6～16人即可开局，满16人后停止邀请。按最终入座人数自动配牌。</p>
   <p v-if="kind==='werewolf'&&u.members.length>=6&&u.members.length<=16" aria-label="本局配牌">{{werewolfLineup(u.members.length)}}<br>{{wolfSetup(u.members.length).sheriff?'有警长':'无警长'}} · {{wolfSetup(u.members.length).victory==='city'?'屠城':'屠边'}} · 出局不自动翻牌。</p>
   <div class="seats"><div v-for="id in u.members" :key="id"><TerminalActorAvatar :w="w" :id="id"/><strong>{{u.name(id)}}</strong><small>已入座</small></div><div v-for="n in Math.max(0,gameSeatCount(kind)-u.members.length)" :key="'empty'+n" class="empty-seat"><span>＋</span><small>等候朋友</small></div></div>
@@ -39,13 +41,14 @@ async function start(){const id=await u.start();if(id)emit('ready',id);}
     <small>好友可以拒绝帮忙；他推荐的人也会独立决定是否参加。不会把所有角色都当作他的好友。</small><button type="submit" :disabled="roomBusy||!helper||!message.trim()">拜托好友代邀</button>
    </form></details>
    <p v-if="u.pending&&!u.working">邀请尚未完成，已答复的人不会重复询问。<button type="button" :disabled="u.blocked" @click="u.resume">继续等待回应</button></p>
+   <details v-if="kind==='werewolf'&&space>0" class="random-guests"><summary>邀请随机NPC补位</summary><p>随机生成符合学院世界观的姓名、身份和性格。会随本存档记住他们，不占NPC世界书。</p><form @submit.prevent="u.randomGuests(Number(randomCount))"><label>补充人数<select v-model="randomCount" aria-label="随机NPC人数" :disabled="roomBusy"><option v-for="n in space" :key="n" :value="n">{{n}}人</option></select></label><button type="submit" :disabled="roomBusy||randomCount<1||randomCount>space">邀请随机NPC</button></form></details>
    <button type="button" class="start" :disabled="u.blocked||!lobbyReady(u.lobby)" @click="start">{{kind==='werewolf'?'人数到齐 · 随机入座发身份':'人数到齐 · 进入游戏'}}</button>
   </template>
-  <button v-else type="button" @click="emit('ready',u.lobby.targetId)">返回游戏</button>
+  <button data-preview-nav v-else type="button" @click="emit('ready',u.lobby.targetId)">返回游戏</button>
   <section v-if="u.lobby.requests.length" class="replies" aria-label="房间邀请记录"><h4>邀请记录</h4><article v-for="r in u.lobby.requests" :key="r.id"><strong>{{r.helperId==='player'?'我的邀请':'拜托'+u.name(r.helperId)+'代邀'}}</strong><p v-if="r.helperId!=='player'">你：{{r.input}}<template v-if="r.wantedId">（希望邀请{{u.name(r.wantedId)}}）</template></p><p>{{r.host?r.host.reply:'等待好友回应…'}}</p><small v-if="r.host&&!r.host.accepted">好友这次婉拒了，没有向其他人发出邀请。</small><small v-else-if="r.host&&!r.host.selectedIds.length">暂时没有合适的人选。</small><div v-for="id in r.host?.selectedIds||[]" :key="id" class="reply"><b>{{u.name(id)}}</b><span>{{r.guests.find(g=>g.id===id)?(r.guests.find(g=>g.id===id)!.accepted?'接受 · 已入座':'婉拒'):'等待回应'}}</span><p>{{r.guests.find(g=>g.id===id)?.reply}}</p></div></article></section>
  </template>
  <p v-if="u.error" role="alert">{{u.error}}</p><p v-if="u.working" role="status">{{u.progress||'正在保存房间…'}} <button type="button" @click="u.cancel">停止请求</button></p>
- <button type="button" @click="emit('back')">返回房间列表</button>
+ <button data-preview-nav type="button" @click="emit('back')">返回房间列表</button>
 </section>
 </template>
 <style scoped>

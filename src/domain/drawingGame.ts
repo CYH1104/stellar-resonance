@@ -89,7 +89,7 @@ export function actDrawing(g:DrawingGame,action:DrawingAction,random=Math.random
       r.wave++;if(r.plan)r.strokes=clone(r.plan.slice(0,Math.ceil(r.plan.length*r.wave/3)));
     }
     if(action.type==='guess'){
-      if(!pendingDrawingGuessers(next).some(s=>s.id===action.actor))fail('这一轮你已猜过，或当前不是猜题时间。');
+      if(pendingDrawingGuessers(next)[0]?.id!==action.actor)fail('请按座位顺序猜题，等前一位猜完再轮到你。');
       r.guesses.push({actor:action.actor,guess:action.guess.trim(),text:action.text.trim(),wave:r.wave});
       if(next.seats.filter(s=>s.id!==r.drawer).every(s=>drawingSolved(r,s.id))||r.wave===3&&!pendingDrawingGuessers(next).length)r.complete=true;
     }

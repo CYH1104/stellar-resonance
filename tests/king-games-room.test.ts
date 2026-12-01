@@ -305,9 +305,9 @@ it('renders accessible drunk progress bars for participants only and enables imp
   expect(roomHtml).toContain('未参加');
   u.go('games');const gamesHtml=await renderToString(createSSRApp(PersonalTerminal,{w}));
   expect(gamesHtml).not.toContain('aria-disabled');
-  const locked=(gamesHtml.match(/<button[^>]*disabled[^>]*>/g)||[]).length;
-  expect(locked).toBe(0);// 狼人杀已开放，游戏入口不再有锁定按钮
-  for(const g of ['真心话大冒险','十点半'])expect(gamesHtml).toContain(g);
+  const locked=gamesHtml.match(/<button\b[^>]*\sdisabled(?=\s|>)[^>]*>/g)??[];
+  expect(locked).toEqual([expect.stringContaining('aria-label="谁是卧底，敬请期待"')]);
+  for(const g of ['真心话大冒险','十点半','狼人杀'])expect(gamesHtml).toContain(g);
  }finally{spy.mockRestore();}
 });
 it('ends immediately when a player refusal crosses the tolerance: no game-interact request, pending interaction stopped, participants snapshotted',async()=>{

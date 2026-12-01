@@ -92,3 +92,20 @@ export function appendTerminalCharacterContext(plan,card,data,privateBooks=[]){
  const messages=plan.messages.map(m=>({...m}));messages.splice(Math.max(1,messages.length-1),0,block);
  return {...plan,messages};
 }
+
+/** Public relationship clauses only; never include another person's biography or hidden motives. */
+export function recruitmentRelations(card,data,privateBooks,actorId,roster){
+ const own=roster.find(a=>a.id===actorId);if(!own)return [];
+ const relation=/(?:搭档|师生|教官|导师|指导|同门|同学|同事|战友|队友|合作|直属|同系)/u,secret=/(?:秘密|私密|隐藏|隐瞒|暗恋|身世|secret|private|hidden)/iu;
+ const rows=[];
+ const sources=activeLore(card,data,privateBooks,roster,[actorId]);
+ const a=card.characters?.find(a=>a.id===actorId);if(a?.hiddenPrompt)sources.push({content:a.hiddenPrompt,hint:actorId});
+ for(const source of sources){let owner=source.hint||null;for(const line of source.content.split(/\r?\n/)){
+  const heading=headingOwner(line,roster);if(heading){owner=heading;continue;}if(genericHeading(line))owner=null;
+  if(owner&&owner!==actorId)continue;
+  for(const clause of line.split(/[。！？；]/u)){if(!relation.test(clause)||secret.test(clause)||clause.length>350)continue;const named=namesIn(clause,roster);if((owner===actorId&&named.some(id=>id!==actorId)||named.includes(actorId)&&named.length===2)&&named.every(id=>roster.some(a=>a.id===id)))rows.push({basis:'profile',text:clause.trim()});}
+ }}
+ const department=v=>String(v||'').match(/([\p{Script=Han}]{2,8}系)/u)?.[1];
+ for(const other of roster){if(other.id===actorId)continue;const d=department(own.identity),same=d&&d===department(other.identity),teacher=v=>/教官|导师|教师|教授/.test(v||''),student=v=>/学生|年级|首席|学员/.test(v||'');if(same&&(teacher(own.identity)&&student(other.identity)||teacher(other.identity)&&student(own.identity)))rows.push({basis:'profile',text:own.name+'与'+other.name+'属于'+d+'的同系师生/教学关系，通常彼此认识；不等于私交密切。'});}
+ return [...new Map(rows.map(r=>[r.text,r])).values()].slice(0,24);
+}

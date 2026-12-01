@@ -1,3 +1,5 @@
+import {isPreview,previewReply} from './previewMode';
+import {previewData} from './previewData';
 import {releaseSessionDrawingDrafts} from './drawingDrafts';
 import {characterStickerNames} from '../domain/terminalChat';
 import {defaultUserPersonaReferences,userPersonaGenerationContext,mergeUserPersonaDraft,missingUserPersonaFields} from '../domain/userPersonaGeneration';
@@ -168,7 +170,7 @@ export function useWorkspace() {
   const personaProfile=computed(()=>taskApi(preferences,'persona'));
   const apiSelectable=(p:Profile)=>!apiFieldIssues(p,key(p)).length;
   const apiIssues=computed(()=>apiConfigurationIssues(preferences,credentials,connectionReady));
-  const apiReady=computed(()=>!loading.value&&authorized.value&&!!localService.value&&!apiIssues.value.length);
+  const apiReady=computed(()=>isPreview()||!loading.value&&authorized.value&&!!localService.value&&!apiIssues.value.length);
   function ensureApiConfiguration(){if(apiReady.value)return true;problem.value=apiIssues.value[0]||'请先连接本机后台并完成 API 配置。';panel.value='settings';return false;}
   function enterStory(){if(!ensureApiConfiguration())return false;if(pendingSessionId.value){const id=pendingSessionId.value;pendingSessionId.value='';open(id);}else panel.value='story';return true;}
   async function useMainForAll(){if(busy.value||workingMemory.value)return;for(const task of textApiTasks)preferences[task.field]=preferences.mainProfile;preferences.suggestionsProfile=preferences.randomEventProfile=preferences.forumReplyProfile=preferences.mainProfile;preferences.vectorEnabled=false;await safePersist();notice.value='全部文字功能使用主 API，记忆采用本地检索。';}
@@ -208,7 +210,7 @@ export function useWorkspace() {
   const key=(p:Profile)=>credentials[p.id] || '';
   const terminalProfile=computed(()=>taskApi(preferences,'terminal'));
   const terminalIssues=computed(()=>terminalApiIssues(preferences,credentials,connectionReady));
-  const terminalConfigured=computed(()=>!!preferences.terminalProfile&&!!terminalProfile.value&&!terminalIssues.value.length);
+  const terminalConfigured=computed(()=>isPreview()||!!preferences.terminalProfile&&!!terminalProfile.value&&!terminalIssues.value.length);
   const terminalEnabled=computed(()=>terminalCapability.value&&preferences.terminalEnabled===true&&terminalConfigured.value);
   const terminalOrder=computed<TerminalAutoMode>(()=>preferences.terminalOrder==='terminal-first'?'terminal-first':'story-first');
   // Reconcile authored NPCs on selection/settings changes, never during generation or restore.
@@ -305,6 +307,7 @@ export function useWorkspace() {
   async function clearApiKeys(){try{await commitConfiguration(preferences,{},rememberApiKeys.value);notice.value='已清除本机保存和当前页面中的全部 API Key。';}catch(e){problem.value=message(e);}}
   const storageError=ref('');let timer:ReturnType<typeof setTimeout>|undefined;let saveRevision=0;
   async function persist() {
+    if(isPreview())return;
    await nextTick();
    const revision=++saveRevision;
    clearTimeout(timer);timer=undefined;
@@ -317,9 +320,9 @@ export function useWorkspace() {
    }catch(e){if(revision===saveRevision){storageStatus.value='failed';storageError.value=message(e);reportingSaveFailure=true;problem.value=storageError.value;reportingSaveFailure=false;notice.value='未保存，请导出备份';const at=saveFailureLocation(e);void formatErrors.record('保存失败：'+storageError.value+'；当前内存数据保留，请下载备份后重试。','WORKSPACE_SAVE_FAILED',at.sessionId||'',at.turnId||'','runtime',at.variantId||at.round?{...(at.variantId?{variantId:at.variantId}:{}),...(at.round?{round:at.round}:{})}:undefined).catch(()=>{});}throw e;}
   }
   const safePersist=()=>persist().catch(()=>{});
-  async function saveTerminal(session:Session){if(!storageReady)throw Error('存档尚未载入');storageStatus.value='saving';storageError.value='';const task=writes.catch(()=>{}).then(()=>repository.writeTerminalSession(session));writes=task;try{await task;lastSaved.value=now();storageStatus.value='saved';}catch(e){storageStatus.value='failed';storageError.value=message(e);problem.value=storageError.value;throw e;}}
-  async function saveEditorDraft(id:string,text:string|null){if(!storageReady)throw Error('存档尚未载入');const task=writes.catch(()=>{}).then(()=>repository.writeEditorDraft(id,text));writes=task;await task;}
-  async function readEditorDraft(id:string){await writes.catch(()=>{});return (await repository.readEditorDrafts())[id];}
+  async function saveTerminal(session:Session){if(isPreview())throw Error(previewReply());if(!storageReady)throw Error('存档尚未载入');storageStatus.value='saving';storageError.value='';const task=writes.catch(()=>{}).then(()=>repository.writeTerminalSession(session));writes=task;try{await task;lastSaved.value=now();storageStatus.value='saved';}catch(e){storageStatus.value='failed';storageError.value=message(e);problem.value=storageError.value;throw e;}}
+  async function saveEditorDraft(id:string,text:string|null){if(isPreview())return;if(!storageReady)throw Error('存档尚未载入');const task=writes.catch(()=>{}).then(()=>repository.writeEditorDraft(id,text));writes=task;await task;}
+  async function readEditorDraft(id:string){if(isPreview())return;await writes.catch(()=>{});return (await repository.readEditorDrafts())[id];}
   async function collectFullArchive(){const archive=await collectWorkspaceArchive(copy(newGameDraft)),drafts=await repository.readEditorDrafts();delete drafts['new-game'];archive.editorDrafts=drafts;return archive;}
   const lorebooks=useWorldbooks(preferences,active,()=>sessions.value,()=>busy.value||workingMemory.value||backupWorking.value,safePersist,s=>problem.value=s,s=>notice.value=s,download);
   /** An already-reported HTTP failure keeps its canonical text everywhere, so one failure is one notice. */
@@ -329,6 +332,7 @@ export function useWorkspace() {
     return e instanceof Error ? (e.name==='AbortError'?'生成已停止，已收到的内容保留。':e.message) : '操作未完成，请重试。';
   };
   async function boot() {
+    if(isPreview()){const demo=previewData();sessions.value=[demo.session];Object.assign(preferences,demo.preferences);localService.value=demo.service;sessionId.value=demo.session.id;authorized.value=true;loading.value=false;notice.value='功能预览 · 注册后开启你的学院生活';return;}
     try {const value=await repository.read();if(value){for(const session of value.sessions)for(const task of session.memoryTasks||[])if(task.status==='running'){task.status='failed';task.error='页面关闭时任务中断，请手动重试。';}for(const session of value.sessions)for(const job of session.terminal?.jobs||[])if(job.status==='running'){job.status='failed';job.error='页面关闭时任务中断，可在终端中重试。';}sessions.value=value.sessions;for(const session of sessions.value)prepareForumLikes(session);Object.assign(preferences,value.preferences);}restoreInterrupted.value=await repository.hasInterruptedRestore();storageReady=true;notice.value=sessions.value.some(s=>s.affinityMigration?.records.length)?'本地存档已载入；旧版超过 100 的好感度已迁移到新范围，原始状态与补丁保留在导出备份的 affinityMigration 记录中，旧记忆待重整':sessions.value.length?'本地存档已载入':'新建一段旅程，数据会保存在本机';authorized.value=preferences.mode==='demo';}
     catch(e){storageStatus.value='failed';storageError.value=message(e);problem.value='旧存档未能载入，原始数据保留，已禁止覆盖。'+storageError.value;notice.value='旧存档读取失败';}
     finally {
@@ -341,6 +345,7 @@ export function useWorkspace() {
   const inputDraftStatus=ref(''),inputDraftError=ref('');const pendingInputDrafts=new Map<string,string>();
   let inputDraftWrite:Promise<void>|undefined;
   function flushInputDrafts():Promise<void>{
+   if(isPreview())return Promise.resolve();
    if(inputDraftWrite)return inputDraftWrite;
    inputDraftWrite=(async()=>{const pending=[...pendingInputDrafts];for(const [id,text]of pending){
     if(!sessions.value.some(s=>s.id===id)){pendingInputDrafts.delete(id);continue;}
@@ -678,6 +683,7 @@ export function useWorkspace() {
     await safePersist();await generate(undefined,index);
   }
   async function generate(text?:string,turnIndex?:number,continuePartial=false,stateOnly=false) {
+    if(isPreview()){notice.value=previewReply();return;}
     const requestPreferences=copy(preferences);
     if(restoreInterrupted.value){problem.value='上次恢复中断，请先恢复覆盖前的完整副本。';return;}
     const session=active.value;if(!session||busy.value||backupWorking.value)return;if(terminalBusy.value){problem.value='终端正在处理消息，请稍候再推进剧情。';return;}

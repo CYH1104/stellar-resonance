@@ -61,7 +61,8 @@ export function useDrawingGame(w:ViewModel){
     catch(e){if(task==='drawing-guess'&&!signal.aborted)throw Error('识图猜题未完成，请确认终端API支持图片输入。当前画作和已提交猜测已保留。'+(e instanceof Error?e.message:''));throw e;}
   }
   async function npcGuesses(save:Save,check:()=>void,signal:AbortSignal){
-    for(const seat of pending.value.filter(s=>s.id!=='player')){
+    while(pending.value.length){
+      const seat=pending.value[0];if(seat.id==='player')break;
       check();if(round.value?.complete)break;progress.value=name(seat.id)+'正在看画猜题…';
       const result=await ask('drawing-guess',seat.id,check,signal);if(!('guess'in result))throw Error('猜题格式不正确。');
       await save({type:'guess',actor:seat.id,guess:result.guess,text:wolfSpokenText(result.text,game.value!.seats)});
@@ -76,7 +77,7 @@ export function useDrawingGame(w:ViewModel){
     check();await npcGuesses(save,check,signal);
   });
   const paint=(strokes:DrawingStroke[])=>run(async save=>{await save({type:'paint',strokes});},true);
-  const guess=()=>run(async save=>{const text=draft.value.trim();if(!text)return;await save({type:'guess',actor:'player',guess:text,text:'我猜是'+text});draft.value='';});
+  const guess=()=>run(async(save,check,signal)=>{const text=draft.value.trim();if(!text)return;await save({type:'guess',actor:'player',guess:text,text:'我猜是'+text});draft.value='';await npcGuesses(save,check,signal);});
   const finish=()=>run(async save=>{await save({type:'finish'});});
   const next=()=>run(async save=>{await save({type:'next'});draft.value='';});
   return {gameId,active,working,error,progress,draft,games,game,round,complete,scores,pending,blocked,name,cancel,advance,paint,guess,finish,next};

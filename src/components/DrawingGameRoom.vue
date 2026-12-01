@@ -19,8 +19,8 @@ const dirty=computed(()=>drafts.has(key.value));
 const strokes=computed(()=>drafts.get(key.value)||u.round?.strokes||[]);
 const editable=computed(()=>!!u.round&&u.round.drawer==='player'&&!u.round.complete&&!u.pending.length&&!u.blocked&&!dirty.value);
 const guessers=computed(()=>u.game?.seats.filter(s=>s.id!==u.round?.drawer)||[]);
-const humanGuess=computed(()=>u.pending.some(s=>s.id==='player'));
-const npcPending=computed(()=>u.pending.some(s=>s.id!=='player'));
+const humanGuess=computed(()=>u.pending[0]?.id==='player');
+const npcPending=computed(()=>!!u.pending.length&&u.pending[0].id!=='player');
 const waitingRooms=computed(()=>props.w.active?visibleGameLobbies(props.w.active).filter(l=>l.kind==='drawing'&&!l.targetId):[]);
 const palette=[['#243347','墨黑'],['#e95367','珊瑚红'],['#eea328','橙黄'],['#32a481','草绿'],['#438ed5','天蓝'],['#9c6ac6','紫色']];
 let frame=0,strokeKey='',strokeBase:DrawingStroke[]=[],saving:Promise<boolean>|undefined;
@@ -56,10 +56,10 @@ const shownGuess=(q:{guess:string;text:string})=>u.round&&!u.round.complete&&cor
  <GameRoomLobby v-if="waiting" :w="w" kind="drawing" :lobby-id="waitingId" @created="waitingId=$event" @ready="open" @back="waiting=false"/>
  <div v-else-if="!u.game" class="drawing-home">
   <span class="drawing-eyebrow">一张画纸，一桌朋友</span><h2>你画我猜</h2><p>轮流上来画，其余人坐在下面猜。每房最多4人，随机决定先后，每个人都当一回画手。</p>
-  <button type="button" class="drawing-primary" :disabled="u.blocked" @click="waitingId='';waiting=true">创建你画我猜房间</button>
+  <button data-preview-nav type="button" class="drawing-primary" :disabled="u.blocked" @click="waitingId='';waiting=true">创建你画我猜房间</button>
   <p class="drawing-tip">角色会逐笔画画，也会看着你的画猜题。猜画需要终端接口支持图片输入。</p>
-  <button v-for="l in waitingRooms" :key="l.id" type="button" @click="waitingId=l.id;waiting=true">{{l.name}} · 等候入座 ›</button>
-  <h3 v-if="u.games.length">我的画局</h3><button v-for="g in [...u.games].reverse()" :key="g.id" type="button" class="drawing-history" @click="open(g.id)">{{g.name}}<small>{{g.seats.map(s=>s.name).join('、')}} · {{drawingComplete(g)?'回看画册':'继续第'+g.rounds.length+'轮'}}</small></button>
+  <button data-preview-nav v-for="l in waitingRooms" :key="l.id" type="button" @click="waitingId=l.id;waiting=true">{{l.name}} · 等候入座 ›</button>
+  <h3 v-if="u.games.length">我的画局</h3><button data-preview-nav v-for="g in [...u.games].reverse()" :key="g.id" type="button" class="drawing-history" @click="open(g.id)">{{g.name}}<small>{{g.seats.map(s=>s.name).join('、')}} · {{drawingComplete(g)?'回看画册':'继续第'+g.rounds.length+'轮'}}</small></button>
  </div>
  <template v-else-if="u.round">
   <header class="drawing-header"><div class="drawing-artist"><TerminalActorAvatar :w="w" :id="u.round.drawer"/><div><strong>{{u.name(u.round.drawer)}}</strong><small>{{u.complete?'本局画册':'正在画画'}} · {{u.scores[u.round.drawer]||0}}分</small></div></div><div class="drawing-round"><strong>第 {{u.game.rounds.length}} / {{u.game.seats.length}} 轮</strong><small>{{u.round.complete?'本轮已揭晓':u.round.wave?'第'+u.round.wave+' / 3次猜题':'准备作画'}}</small></div></header>
@@ -71,7 +71,7 @@ const shownGuess=(q:{guess:string;text:string})=>u.round&&!u.round.complete&&cor
    <details v-if="u.game.rounds.some(r=>r.complete)" class="drawing-gallery" :open="u.complete"><summary>{{u.complete?'本局成绩与画册':'翻看已揭晓的画'}}</summary><p v-if="u.complete" class="drawing-ranking">{{[...u.game.seats].sort((a,b)=>u.scores[b.id]-u.scores[a.id]).map(s=>s.name+' '+u.scores[s.id]+'分').join(' · ')}}</p><figure v-for="(r,i) in u.game.rounds.filter(r=>r.complete)" :key="i"><svg viewBox="0 0 1000 750" role="img" :aria-label="u.name(r.drawer)+'画的'+r.word.answer"><rect width="1000" height="750" fill="white"/><template v-for="(s,j) in r.strokes" :key="j"><polyline v-if="s.points.length>1" :points="s.points.map(p=>p.join(',')).join(' ')" :stroke="s.color" :stroke-width="s.width" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle v-else :cx="s.points[0][0]" :cy="s.points[0][1]" :r="s.width/2" :fill="s.color"/></template></svg><figcaption>{{i+1}}. {{u.name(r.drawer)}}画的「{{r.word.answer}}」</figcaption></figure></details>
   </div>
   <footer class="drawing-footer">
-   <div class="drawing-seats" aria-label="猜题座位"><div v-for="s in guessers" :key="s.id" class="drawing-seat" :class="{'drawing-seat-solved':drawingSolved(u.round,s.id)}"><TerminalActorAvatar :w="w" :id="s.id"/><strong :title="s.name">{{s.name}}</strong><small>{{u.scores[s.id]||0}}分 · {{drawingSolved(u.round,s.id)?'猜中了':u.pending.some(p=>p.id===s.id)?'猜题中':u.round.complete?'本轮结束':'等下一笔'}}</small></div></div>
+   <div class="drawing-seats" aria-label="猜题座位"><div v-for="(s,index) in guessers" :key="s.id" class="drawing-seat" :class="{'drawing-seat-solved':drawingSolved(u.round,s.id)}"><TerminalActorAvatar :w="w" :id="s.id"/><strong :title="s.name">{{index+1}} · {{s.name}}</strong><small>{{u.scores[s.id]||0}}分 · {{drawingSolved(u.round,s.id)?'猜中了':u.pending[0]?.id===s.id?'正在猜':u.pending.some(p=>p.id===s.id)?'等前一位':u.round.complete?'本轮结束':'等下一笔'}}</small></div></div>
    <p v-if="u.working" class="drawing-progress" role="status">{{u.progress||'正在保存…'}}<button type="button" @click="u.cancel">暂停</button></p>
    <p v-if="localError||u.error||dirty" class="drawing-error" role="alert">{{localError||u.error||'这幅画有未保存的笔画，已为你保留，请重试保存。'}}<button v-if="dirty" type="button" :disabled="u.working" @click="saveDraft">重试保存</button><button v-else type="button" aria-label="收起游戏提示" @click="localError='';u.error=''">×</button></p>
    <form v-if="humanGuess" class="drawing-guess-form" @submit.prevent="u.guess"><input v-model="u.draft" aria-label="我的猜测" placeholder="你觉得画的是什么？" maxlength="80" :disabled="u.blocked"><button type="submit" class="drawing-primary" :disabled="u.blocked||!u.draft.trim()">猜！</button></form>

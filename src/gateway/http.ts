@@ -1,3 +1,4 @@
+import {isPreview,previewReply} from '../app/previewMode';
 import {completionRequestShapeText} from '../domain/completionRequestShape';
 import {completionFailureReason} from '../domain/completionFailure';
 import {openGenerationStream,responseMetadata,upstreamErrorDetails,generationEventFailure} from './generationResponse';
@@ -51,6 +52,7 @@ export class HttpGateway implements Gateway {
   async assistPersona(wish:string,draft:Persona,profile:Profile,key:string,signal:AbortSignal,generation?:import('../domain/npcGeneration').NpcGenerationContext|import('../domain/userPersonaGeneration').UserPersonaGenerationContext):Promise<Persona>{const data=await(await this.post('persona',{wish,draft,profile,key,...(generation?.kind==='npc'?{npcGeneration:generation}:generation?{userGeneration:generation}:{})},signal)).json();try{return normalizePersona(data.persona);}catch{throw new Error('AI 返回的人设格式不正确，现有表格未修改。');}}
   async place(id:string):Promise<{id:string;name:string;description:string}>{return (await this.post('place',{id})).json();}
   private async post(path: string, body: unknown, signal?: AbortSignal,contextOverride?:string): Promise<Response> {
+    if(isPreview())throw Error(previewReply());
     if(['persona','opening','memory','utility','forum-reply','random-event','personal-terminal'].includes(path)&&body&&typeof body==='object'&&!Array.isArray(body)){
       const profile=(body as {profile?:Profile}).profile;if(profile&&typeof profile==='object'&&!Array.isArray(profile))body={...body,profile:completionProfile(profile)};
     }

@@ -1,6 +1,7 @@
 import {withCharacterStickers,filterCharacterStickers} from './terminal-stickers.mjs';
-import {withoutNpcProfiles} from './local-npc-context.mjs';
+import {withoutNpcProfiles,appendLocalNpcContext} from './local-npc-context.mjs';
 import {gameRecruitmentPlan,parseGameRecruitmentResult} from './game-recruitment.mjs';
+import {gameNpcPlan,parseGameNpcResult} from './game-npcs.mjs';
 import {drawingPlan,parseDrawingResult} from './drawing-game.mjs';
 import {werewolfPlan,parseWerewolfResult} from './werewolf.mjs';
 import {validateGameDialogue} from '../src/domain/gameDialogue.ts';
@@ -43,8 +44,9 @@ const instructions={
 };
 export function terminalActors(card,state){const actors=[...card.characters];if(state?.characters!==undefined){if(!Array.isArray(state.characters)||state.characters.length>300)throw modelError(400,'INVALID_TERMINAL_REQUEST');for(const a of state.characters)if(!actors.some(c=>c.id===a?.id)){try{actors.push(newDynamicActor(a));}catch{throw modelError(400,'INVALID_TERMINAL_REQUEST');}}}return actors;}
 export function terminalPlan(card,data,privateBooks=[]){
+ if(data?.task==='game-random-npcs')return gameNpcPlan(card,data);
  if(typeof data?.task==='string'&&data.task.startsWith('drawing-'))return drawingPlan(card,withoutNpcProfiles(data));
- if(typeof data?.task==='string'&&data.task.startsWith('game-friends-'))return gameRecruitmentPlan(card,withoutNpcProfiles(data));
+ if(typeof data?.task==='string'&&data.task.startsWith('game-friends-'))return appendLocalNpcContext(gameRecruitmentPlan(card,withoutNpcProfiles(data),privateBooks),card,data);
  if(typeof data?.task==='string'&&data.task.startsWith('werewolf-'))return werewolfPlan(card,withoutNpcProfiles(data));
  if(typeof data?.task==='string'&&data.task.startsWith('party-'))return partyPlan(card,data,privateBooks);
  return withCharacterStickers(appendTerminalCharacterContext(terminalPlanWithinContext(card,withoutNpcProfiles(data)),card,data,privateBooks),data);
@@ -119,6 +121,7 @@ export function terminalFollowupPlan(card,data,task,context,privateBooks=[]){
 }
 function terminalResultError(reason,retryable=false){const error=modelError(502,'INVALID_TERMINAL_RESULT');error.reason=reason;error.retryable=retryable;return error;}
 export function parseTerminalResult(content,plan){
+ if(plan?.task==='game-random-npcs')return parseGameNpcResult(content,plan);
  if(typeof plan?.task==='string'&&plan.task.startsWith('drawing-'))return parseDrawingResult(content,plan);
  if(typeof plan?.task==='string'&&plan.task.startsWith('game-friends-'))return parseGameRecruitmentResult(content,plan);
  if(typeof plan?.task==='string'&&plan.task.startsWith('werewolf-'))return parseWerewolfResult(content,plan);

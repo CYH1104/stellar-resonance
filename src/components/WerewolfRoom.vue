@@ -48,11 +48,11 @@ const boardTitle=computed(()=>u.view?.board?.stage==='wolf'?'投票选择功能�
   <div class="wolf-rule-chips"><span>6人起</span><span>按人数配牌</span><span>神职各一名</span></div>
   <p class="wolf-muted">6～16人 · 按人数匹配阵容 · 9人起设警长</p>
   <GameRoomLobby v-if="waiting" :key="waitingId||'new'" :w="w" kind="werewolf" :lobby-id="waitingId" @created="waitingId=$event" @ready="readyGame" @back="waiting=false"/>
-  <template v-else><button type="button" class="wolf-primary" :disabled="u.blocked" @click="waitingId='';waiting=true">创建狼人杀房间</button><button v-for="l in waitingRooms" :key="l.id" type="button" class="wolf-history" @click="waitingId=l.id;waiting=true">{{l.name}} · 等候入座</button></template>
-  <h3 v-if="u.games.length">对局记录</h3><button v-for="g in [...u.games].reverse()" :key="g.id" type="button" class="wolf-history" :disabled="u.working" @click="u.open(g.id)">{{new Date(g.at).toLocaleString('zh-CN')}} · 继续 / 回看 ›</button>
+  <template v-else><button data-preview-nav type="button" class="wolf-primary" :disabled="u.blocked" @click="waitingId='';waiting=true">创建狼人杀房间</button><button data-preview-nav v-for="l in waitingRooms" :key="l.id" type="button" class="wolf-history" @click="waitingId=l.id;waiting=true">{{l.name}} · 等候入座</button></template>
+  <h3 v-if="u.games.length">对局记录</h3><button data-preview-nav v-for="g in [...u.games].reverse()" :key="g.id" type="button" class="wolf-history" :disabled="u.working" @click="u.open(g.id)">{{new Date(g.at).toLocaleString('zh-CN')}} · 继续 / 回看 ›</button>
  </div>
  <template v-else>
-  <header class="wolf-status"><div><span class="wolf-lineup" aria-label="开局阵容">{{wolfLineup}}</span><strong v-if="u.view.phase==='setup'">{{boardTitle}}</strong><strong v-else>第 {{u.view.day}} {{u.view.phase==='night'?'夜':'天'}} · {{phase}}</strong></div><span v-if="u.spectating" class="wolf-muted">观战位 · {{u.view.winner?'全员身份公开':'身份保密'}}</span><button v-else-if="u.view.selfRole" type="button" :aria-expanded="showRole" @click="showRole=!showRole">{{showRole?'收起身份':'我的身份'}}</button></header>
+  <header class="wolf-status"><div><span class="wolf-lineup" aria-label="开局阵容">{{wolfLineup}}</span><strong v-if="u.view.phase==='setup'">{{boardTitle}}</strong><strong v-else>第 {{u.view.day}} {{u.view.phase==='night'?'夜':'天'}} · {{phase}}</strong></div><span v-if="u.spectating" class="wolf-muted">观战位 · {{u.view.winner?'全员身份公开':'身份保密'}}</span><button data-preview-nav v-else-if="u.view.selfRole" type="button" :aria-expanded="showRole" @click="showRole=!showRole">{{showRole?'收起身份':'我的身份'}}</button></header>
 
   <div class="wolf-table">
    <aside v-for="side in [0,1]" :key="side" class="wolf-seats" :class="side?'wolf-right':'wolf-left'" :aria-label="side?'右侧座位':'左侧座位'">
@@ -70,14 +70,14 @@ const boardTitle=computed(()=>u.view?.board?.stage==='wolf'?'投票选择功能�
     </section>
     <form v-if="showRecapDraft&&u.canRecapPlayer" class="wolf-recap-compose" @submit.prevent="u.submitRecap">
      <label for="wolf-recap-draft">我的本局复盘</label><textarea id="wolf-recap-draft" v-model="u.recapDraft" rows="2" maxlength="1600" :disabled="u.blocked" placeholder="说说你当时怎么想的，或者出局时的感受…"/>
-     <button type="submit" :disabled="u.blocked||!u.recapDraft.trim()">发表感想</button><button type="button" @click="showRecapDraft=false">收起</button>
+     <button type="submit" :disabled="u.blocked||!u.recapDraft.trim()">发表感想</button><button data-preview-nav type="button" @click="showRecapDraft=false">收起</button>
     </form>
    </div>
   </div>
   <section class="wolf-controls" aria-label="本人的行动">
    <p v-if="u.working" role="status">{{u.recapSpeaker?name(u.recapSpeaker)+'正在复盘…':'正在等待角色回应…'}}<button type="button" @click="u.cancel">暂停</button></p>
    <template v-if="u.view.winner"><p class="wolf-result">{{wolfWinnerName(u.view.winner)+'阵营获胜'}}<small>全员身份已公开 · 已复盘 {{u.recapLines.length}}/{{u.view.players.length}} 人</small></p>
-    <div class="wolf-actions wolf-recap-actions"><button type="button" class="wolf-primary" :disabled="u.blocked||!u.recapPending.length" @click="u.recap">{{!u.recapPending.length?'角色复盘已完成':u.recapLines.length?'继续本局复盘':'本局复盘'}}</button><button v-if="u.canRecapPlayer" type="button" :disabled="u.blocked" @click="showRecapDraft=!showRecapDraft">{{showRecapDraft?'收起我的感想':'我也说两句'}}</button></div>
+    <div class="wolf-actions wolf-recap-actions"><button type="button" class="wolf-primary" :disabled="u.blocked||!u.recapPending.length" @click="u.recap">{{!u.recapPending.length?'角色复盘已完成':u.recapLines.length?'继续本局复盘':'本局复盘'}}</button><button data-preview-nav v-if="u.canRecapPlayer" type="button" :disabled="u.blocked" @click="showRecapDraft=!showRecapDraft">{{showRecapDraft?'收起我的感想':'我也说两句'}}</button></div>
    </template>
    <template v-else-if="u.humanAction==='board'"><p>{{u.target?'已选：'+wolfRoleNames[u.target as keyof typeof wolfRoleNames]:'在聊天区选择本轮想玩的身份'}}</p><button type="button" class="wolf-primary" :disabled="u.blocked||!u.boardChoices.includes(u.target as keyof typeof wolfRoleNames)" @click="u.submit('choose')">确认本轮投票</button></template>
    <template v-else-if="u.humanAction==='nominate'"><p>是否上警竞选警长？</p><div class="wolf-actions"><button :disabled="u.blocked" @click="u.submit('join')">上警竞选</button><button :disabled="u.blocked" @click="u.submit('skip')">不上警</button></div></template><template v-else-if="u.humanAction==='direction'"><p>选择本轮发言方向，你将最后归票。</p><div class="wolf-actions"><button :disabled="u.blocked" @click="u.submit('left')">从警左开始</button><button :disabled="u.blocked" @click="u.submit('right')">从警右开始</button></div></template>
@@ -95,8 +95,8 @@ const boardTitle=computed(()=>u.view?.board?.stage==='wolf'?'投票选择功能�
   </section>
  </template>
  <p v-if="u.error" class="wolf-error" role="alert">{{u.error}}</p>
- <footer class="wolf-footer"><button type="button" :aria-expanded="showRules" @click="showRules=!showRules">{{showRules?'收起规则':'查看规则'}}</button><button v-if="u.view" type="button" @click="u.back">返回对局列表</button></footer>
- <dialog ref="info" class="wolf-info" aria-label="身份与规则" @keydown.stop @cancel="closeInfo" @close="closeInfo"><header><strong>{{showRole?'我的身份':'本局规则'}}</strong><button type="button" autofocus @click="closeInfo">关闭</button></header>
+ <footer class="wolf-footer"><button data-preview-nav type="button" :aria-expanded="showRules" @click="showRules=!showRules">{{showRules?'收起规则':'查看规则'}}</button><button data-preview-nav v-if="u.view" type="button" @click="u.back">返回对局列表</button></footer>
+ <dialog ref="info" class="wolf-info" aria-label="身份与规则" @keydown.stop @cancel="closeInfo" @close="closeInfo"><header><strong>{{showRole?'我的身份':'本局规则'}}</strong><button data-preview-nav type="button" autofocus @click="closeInfo">关闭</button></header>
   <div v-if="showRole&&u.view&&!u.spectating" class="wolf-private" aria-label="仅自己可见的身份"><strong>{{u.view.selfRole?wolfRoleNames[u.view.selfRole]:'观战'}}</strong><p v-if="u.view.selfRole" class="wolf-role-help">{{wolfRoleDescription(u.view.selfRole,u.view.gameVersion||1,u.view.players.length)}}</p><p v-if="u.view.wolfIds">狼队：{{u.view.wolfIds.map(name).join('、')}}</p><p v-for="i in u.view.inspections" :key="i.day">第{{i.day}}夜查验 {{name(i.target)}}：{{i.result==='wolf'?'狼人':'好人'}}</p><p v-if="u.view.medicine">解药{{u.view.medicine.antidote?'剩余1瓶':'已用完'}} · 毒药{{u.view.medicine.poison?'剩余1瓶':'已用完'}}</p><p v-if="u.view.special?.lovers?.length">情侣：{{u.view.special.lovers.map(name).join('、')}}。{{u.view.special.third?'你属于情侣与丘比特第三方，淘汰其他所有人获胜。':'情侣保持原阵营。'}}</p><p v-if="u.view.special?.dreamLast">上一晚梦游者：{{name(u.view.special.dreamLast)}}</p><p v-if="u.view.special?.charmLast">上一晚魅惑选择：{{name(u.view.special.charmLast)}}</p><p v-for="i in u.view.special?.graves" :key="i.day">第{{i.day}}天被放逐的 {{name(i.target)}} 是{{i.result==='wolf'?'狼人':'好人'}}。</p><small>只在你的视角展示</small></div>
  <p v-if="showRules" class="wolf-rules">{{u.view?.phase==='setup'?'选完功能狼和可变神职后，主持人将公布完整阵容和胜利条件，再发放身份。':werewolfRulesFor((u.view ? u.view.gameVersion || 1 : 3),u.view?.players.length||12,u.view?.board?.selected)}}</p>
  </dialog>

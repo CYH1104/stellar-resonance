@@ -116,7 +116,7 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
       const setAccountCookie=(value,age=604800)=>response.setHeader('Set-Cookie',`${accountCookie}=${value}; HttpOnly; SameSite=Strict; Path=/${age===null?'':`; Max-Age=${age}`}${external?.protocol==='https:'?'; Secure':''}`);
       response.setHeader('Cache-Control','no-store');
       if(path==='/api/health'&&request.method==='GET'){json(response,200,{app:'stellar-resonance-local',version:'0.20.5',runtime:'local-card',dataset,projectId,instance,pid:process.pid,accountsRequired:!!accounts,channel,terminal:terminalEnabled,instanceName:instanceLabel,port:currentPort,release:releaseId});return;}
-      const authFiles={'/reset':['reset.html','text/html'],'/auth/reset.js':['reset.js','text/javascript'],'/auth/manage.js':['manage.js','text/javascript'],'/login':['login.html','text/html'],'/auth/login.css':['login.css','text/css'],'/auth/login.js':['login.js','text/javascript'],'/auth/account.js':['account.js','text/javascript'],'/auth/editor-login.js':['editor-login.js','text/javascript'],'/auth/boot.js':['boot.js','text/javascript'],'/auth/boot.css':['boot.css','text/css']};
+      const authFiles={'/auth/preview.js':['preview.js','text/javascript'],'/reset':['reset.html','text/html'],'/auth/reset.js':['reset.js','text/javascript'],'/auth/manage.js':['manage.js','text/javascript'],'/login':['login.html','text/html'],'/auth/login.css':['login.css','text/css'],'/auth/login.js':['login.js','text/javascript'],'/auth/account.js':['account.js','text/javascript'],'/auth/editor-login.js':['editor-login.js','text/javascript'],'/auth/boot.js':['boot.js','text/javascript'],'/auth/boot.css':['boot.css','text/css']};
       if(authFiles[path]&&['GET','HEAD'].includes(request.method)){
         if(path==='/login'&&(!accounts||account)){response.writeHead(302,{Location:'/terminal'});response.end();return;}
         const [file,type]=authFiles[path];response.writeHead(200,{'Content-Type':type+'; charset=utf-8',...(['/login','/reset'].includes(path)?{'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",'X-Frame-Options':'DENY'}:{})});response.end(request.method==='HEAD'?undefined:await readFile(resolve(runtimeRoot,'server/auth-ui',file)));return;
@@ -140,7 +140,7 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
         if(path==='/api/auth/logout'){accounts.logout(accountToken);setAccountCookie('',0);const accountExpiry=response.getHeader('Set-Cookie');response.setHeader('Set-Cookie',[accountExpiry,`${cookieName}=; HttpOnly; SameSite=Strict; Path=/api; Max-Age=0${external?.protocol==='https:'?'; Secure':''}`]);sessions.delete(token(request));json(response,200,{ok:true});return;}
         throw modelError(404,'API_NOT_FOUND');
       }
-      if(accounts&&!account&&!/^\/assets\/[A-Za-z0-9_.-]+$/.test(path)&&path!=='/favicon.svg'){
+      if(accounts&&!account&&path!=='/preview'&&!/^\/assets\/[A-Za-z0-9_.-]+$/.test(path)&&path!=='/favicon.svg'){
         if(path.startsWith('/api/')){json(response,401,{code:'ACCOUNT_REQUIRED'});return;}
         if(['GET','HEAD'].includes(request.method)&&['/','/index.html','/terminal','/account'].includes(path)){response.writeHead(302,{Location:'/login'});response.end();return;}
         throw modelError(404,'NOT_FOUND');
@@ -201,7 +201,7 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
         }
         if(path==='/api/personal-terminal'){
           if(!terminalEnabled)throw modelError(403,'TERMINAL_DISABLED');
-          const plan=terminalPlan(source,data,privateBooks),selected=await connection(current,data),privateCards=plan.task.startsWith('drawing-')||plan.task.startsWith('werewolf-')||plan.task.startsWith('game-friends-')||['party-eleven','party-eleven-talk','party-eleven-batch','party-liar-turn','party-liar-reply','party-landlord-style','party-mahjong-style','party-settlement'].includes(plan.task);
+          const plan=terminalPlan(source,data,privateBooks),selected=await connection(current,data),privateCards=plan.task==='game-random-npcs'||plan.task.startsWith('drawing-')||plan.task.startsWith('werewolf-')||plan.task.startsWith('game-friends-')||['party-eleven','party-eleven-talk','party-eleven-batch','party-liar-turn','party-liar-reply','party-landlord-style','party-mahjong-style','party-settlement'].includes(plan.task);
           const controller=new AbortController();response.on('close',()=>controller.abort());
           const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]);
           const clipRaw=(value,limit=48000)=>{if(typeof value!=='string')return '';if(value.length<=limit)return value;const marker=`\n…[已截断，原长度 ${value.length} 字符]`;return value.slice(0,Math.max(0,limit-marker.length))+marker;};
@@ -312,7 +312,7 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
         throw modelError(404,'API_NOT_FOUND');
       }
       if(!['GET','HEAD'].includes(request.method))throw modelError(405,'GET_REQUIRED');
-      if(path==='/terminal'){
+      if(path==='/terminal'||path==='/preview'){
         let terminal=await readFile(resolve(runtimeRoot,'星穹游戏终端 (1).html'),'utf8');
         const catalog=JSON.stringify(publicCards({characters:source.characters})).replace(/</g,'\\u003c');
         terminal=terminal.replace('<script>','<script>window.__ACADEMY_MAP_ASSETS__='+JSON.stringify({...editorial?.data.map,locations:source.places}).replace(/</g,'\\u003c')+';');
@@ -321,7 +321,7 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
         const assets=[...index.matchAll(/<(?:script\b[^>]*src="\/assets\/[^"]+"[^>]*><\/script>|link\b[^>]*href="\/assets\/[^"]+"[^>]*>)/g)].map(match=>match[0]).join('\n');
         const boot=bootHead;
         const composed=terminal.replace('<html ','<html data-academy-boot ').replace('</head>',boot+'</head>').replace(/<body\b[^>]*>/i,body=>body+bootScreen).replace('</body>',assets+'\n</body>');
-        const html=account?accountHtml(composed):composed;
+        const html=path==='/preview'?composed.replace(/\blocalStorage\b/g,'academyPreviewStorage').replace(/\bindexedDB\b/g,'academyPreviewIndexedDB').replace(/<head\b[^>]*>/i,match=>match+'<script src="/auth/preview.js"></script>'):account?accountHtml(composed):composed;
         response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"frame-src 'none'; object-src 'none'"});response.end(request.method==='HEAD'?undefined:html);return;
       }
       if(!['/','/index.html','/favicon.svg'].includes(path)&&!/^\/assets\/[A-Za-z0-9_.-]+$/.test(path))throw modelError(404,'NOT_FOUND');

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PreviewBar from './components/PreviewBar.vue';
+import {isPreview} from './app/previewMode';
 const CloudBackupView=defineAsyncComponent(()=>import('./components/CloudBackupView.vue'));
 import DialogShell from './components/DialogShell.vue';
 import {useConfigurationDraft} from './app/useConfigurationDraft';
@@ -75,7 +77,7 @@ import {restorePersonaMedia} from './storage/personaMedia';
 const library=ref(false);
 const firstSetup=ref<'persona'|'api'|'name'|null>(null);
 const firstSetupKey='academy:first-journey:v1';
-function needsFirstSetup(){try{return !w.sessions.length&&!accountStorage.getItem(firstSetupKey);}catch{return !w.sessions.length;}}
+function needsFirstSetup(){if(isPreview())return false;try{return !w.sessions.length&&!accountStorage.getItem(firstSetupKey);}catch{return !w.sessions.length;}}
 function savedFirstPersona(persona:Persona){if(firstSetup.value!=='persona')return;usePersona(persona);firstSetup.value='api';w.panel='settings';}
 function savedFirstApi(){if(firstSetup.value!=='api'||!w.apiReady)return;firstSetup.value='name';library.value=false;entry.value='new';w.panel='story';}
 async function beginFirstSetup(sequence:number){if(!needsFirstSetup())return;const files=await new PersonaRepository().list();if(sequence!==navigationSequence)return;if(!files.length){firstSetup.value='persona';library.value=true;}else{usePersona(files[0]!.persona);firstSetup.value='api';w.panel='settings';}}
@@ -91,9 +93,9 @@ const pendingConfigurationPanel=ref<Panel>();let pendingConfigurationAction:(()=
 // Read-only panels and the configuration editor itself neither edit nor discard the draft, so they must open even
 // while it is dirty; only leaving that area for a real panel still asks to save or discard.
 const draftFreePanels=new Set<Panel>(['format-errors','settings']);
-function guardNavigation(action:()=>void){if(allowConfigurationNavigation||!configuration.dirty.value)return false;pendingConfigurationAction=action;pendingConfigurationPanel.value=w.panel;return true;}
+function guardNavigation(action:()=>void){if(isPreview())return false;if(allowConfigurationNavigation||!configuration.dirty.value)return false;pendingConfigurationAction=action;pendingConfigurationPanel.value=w.panel;return true;}
 function cancelConfigurationLeave(){pendingConfigurationPanel.value=undefined;pendingConfigurationAction=undefined;}
-watch(()=>w.panel,(target,old)=>{if(allowConfigurationNavigation||target===old||draftFreePanels.has(target)||!configuration.dirty.value)return;pendingConfigurationPanel.value=target;allowConfigurationNavigation=true;w.panel=old;allowConfigurationNavigation=false;},{flush:'sync'});
+watch(()=>w.panel,(target,old)=>{if(isPreview()||allowConfigurationNavigation||target===old||draftFreePanels.has(target)||!configuration.dirty.value)return;pendingConfigurationPanel.value=target;allowConfigurationNavigation=true;w.panel=old;allowConfigurationNavigation=false;},{flush:'sync'});
 async function leaveConfiguration(save:boolean){if(save&&!await configuration.save())return;if(!save)await configuration.discard();const target=pendingConfigurationPanel.value,action=pendingConfigurationAction;pendingConfigurationPanel.value=undefined;pendingConfigurationAction=undefined;if(target){allowConfigurationNavigation=true;if(action)action();else w.panel=target;allowConfigurationNavigation=false;}}
 const saveToastExpired=ref(false);
 let saveToastTimer:ReturnType<typeof setTimeout>|undefined;
@@ -264,6 +266,15 @@ onMounted(()=>{window.addEventListener('academy:navigate',terminalNavigate);wind
 
 onUnmounted(()=>{window.removeEventListener('academy:navigate',terminalNavigate);window.removeEventListener('academy:insert',insertCampusText);window.removeEventListener('academy:campus-access',campusAccess);});
 
+async function previewNavigate(page:string){
+ if(!isPreview())return;entry.value='new';library.value=false;w.sessionId=w.sessions[0]?.id||'';
+ window.dispatchEvent(new CustomEvent('academy:open',{detail:{entry:'conversation'}}));
+ const gate=document.getElementById('gate');if(gate)gate.hidden=true;
+ const mount=document.getElementById('academy-workspace');if(mount)mount.hidden=false;
+ if(page==='personas'){library.value=true;return;}
+ if(page==='terminal'){w.panel='story';await nextTick();document.querySelector<HTMLButtonElement>('.terminal-launcher')?.click();return;}
+ navigate(page as Panel);
+}
 function navigate(panel:Panel){if(!draftFreePanels.has(panel)&&guardNavigation(()=>navigate(panel)))return;library.value=false;if(panel==='game-settings')w.settingsTab='theaters';if(panel==='map'&&embedded){window.dispatchEvent(new Event('academy:map'));return;}if(['memory','relations','theaters','status'].includes(panel)&&!w.active&&mainSession.value){w.open(mainSession.value.id);if(!w.active)return;}if(panel==='story')w.enterStory();else w.panel=panel;}
 
 function usePersona(persona:Persona){setMasterPersona(persona);w.home();w.resetNewGameDraft();Object.assign(w.newGameDraft.persona,persona);entry.value='new';library.value=false;}
@@ -273,6 +284,7 @@ function usePersona(persona:Persona){setMasterPersona(persona);w.home();w.resetN
 
 
 <template>
+ <PreviewBar v-if="isPreview()" @navigate="previewNavigate"/>
   <div class="workspace-save-status" :class="{'mobile-save-expired':saveToastExpired}"><button type="button" :disabled="w.loading||w.storageStatus==='saving'" @click="configuration.dirty.value?configuration.save():w.save()">立即保存</button><SaveStatus :status="w.storageStatus" :saved-at="w.lastSaved" :error="w.storageError" /></div><NoticeHost /><CompletionPulse :busy="w.busy" /><DismissibleNotice :message="w.problem" error /><DismissibleNotice :message="['正在保存…','已保存在本机'].includes(w.notice)?'':w.notice" />
 
   <OpeningView v-if="entry==='opening'" :w="w" @start="start" @continue="resume" @settings="settings" />

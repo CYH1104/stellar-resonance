@@ -1,3 +1,5 @@
+import {cleanGameNpcResult,gameNpcActors} from '../domain/gameNpcs';
+import {npcRequestProfiles} from '../domain/npcWorldbooks';
 import {computed,ref,watch,onScopeDispose} from 'vue';
 import type {ViewModel} from './useWorkspace';
 import {HttpGateway} from '../gateway/http';
@@ -16,7 +18,7 @@ import {terminalStoryClock} from '../domain/storyScene';
 export function useGameLobby(w:ViewModel){
  const lobbyId=ref(''),working=ref(false),error=ref(''),progress=ref('');
  const lobbies=computed(()=>w.active?visibleGameLobbies(w.active):[]),lobby=computed(()=>lobbies.value.find(l=>l.id===lobbyId.value));
- const actors=computed(()=>[...(w.state?.characters||w.active?.initial.characters||[]),...(w.active?.terminal?.contacts||[]).filter(a=>!w.state?.characters.some(c=>c.id===a.id))]);
+ const actors=computed(()=>[...(w.state?.characters||w.active?.initial.characters||[]),...gameNpcActors(w.active?.terminal?.gameNpcs),...(w.active?.terminal?.contacts||[]).filter(a=>!w.state?.characters.some(c=>c.id===a.id))]);
  const name=(id:string)=>id==='player'?w.active?.persona.name||'我':actors.value.find(a=>a.id===id)?.name||id;
  const friends=computed(()=>actors.value.filter(a=>w.active?.terminal?.friends.some(f=>f.id===a.id&&f.status==='accepted'&&(!f.anchor||terminalAnchorActive(w.active!,f.anchor)))));
  const members=computed(()=>lobby.value?lobbyMembers(lobby.value):[]),pending=computed(()=>lobby.value&&lobbyPending(lobby.value));
@@ -49,7 +51,7 @@ export function useGameLobby(w:ViewModel){
  async function ask(l:GameLobby,r:LobbyRequest,actorId:string,host:boolean,check:()=>void,signal:AbortSignal){
   check();activeLobby();const p=profile();if(!p)throw Error('请先配置终端API');if(!w.connectionReady(p)&&!await w.connectProfile(p))throw Error('终端API连接失败');check();
   const state={characters:actors.value.map(a=>({id:a.id,name:a.name,identity:(a.identity||'').slice(0,300),...(a.id===actorId?{relationship:(a.relationship||'').slice(0,3000)}:{})}))};
-  const result=await new HttpGateway().terminal({task:host?'game-friends-host':'game-friends-guest',sessionId:w.active!.id,actorIds:[actorId],persona:{name:w.active!.persona.name},input:host?r.input:(name(r.helperId)+'邀请你加入'+l.name+'，一起玩'+storyGameNames[l.kind]+'。').slice(0,500),context:{state,recruitment:{kind:l.kind,mode:'joined',hostId:r.helperId,room:{memberIds:r.excludedIds,openSeats:r.maxGuests,...(host&&r.wantedId?{wantedId:r.wantedId}:{})}},memories:terminalMemoryInjection(w.active!,[actorId],[]).map(m=>m.slice(0,3000))}},p,w.credentials[p.id]||'',AbortSignal.any([signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]));check();activeLobby();return result;
+  const result=await new HttpGateway().terminal({task:host?'game-friends-host':'game-friends-guest',sessionId:w.active!.id,actorIds:[actorId],persona:{name:w.active!.persona.name},input:host?r.input:(name(r.helperId)+'邀请你加入'+l.name+'，一起玩'+storyGameNames[l.kind]+'。').slice(0,500),context:{npcProfiles:npcRequestProfiles(w.preferences.worldbooks||[],[actorId]),state,recruitment:{kind:l.kind,mode:'joined',hostId:r.helperId,room:{memberIds:r.excludedIds,openSeats:r.maxGuests,...(host&&r.wantedId?{wantedId:r.wantedId}:{})}},memories:terminalMemoryInjection(w.active!,[actorId],[]).map(m=>m.slice(0,3000))}},p,w.credentials[p.id]||'',AbortSignal.any([signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]));check();activeLobby();return result;
  }
  async function recruit(requestId:string,save:Save,check:()=>void,signal:AbortSignal){
   let l=activeLobby(),r=l.requests.find(r=>r.id===requestId)!;if(!r)throw Error('邀请记录不存在');
@@ -66,6 +68,15 @@ export function useGameLobby(w:ViewModel){
  const help=(helperId:string,input:string,wantedId?:string)=>operation(async(save,check,signal)=>{const r=newRequest(helperId,input,wantedId);await save(t=>{t.gameLobbies!.find(l=>l.id===lobbyId.value)!.requests.push(r);});await recruit(r.id,save,check,signal);});
  const direct=(ids:string[])=>operation(async(save,check,signal)=>{const l=activeLobby();if(!ids.length||new Set(ids).size!==ids.length||ids.some(id=>!available.value.some(f=>f.id===id))||ids.length>lobbyCapacity(l.kind)-lobbyMembers(l).length)throw Error('请选择未入座的好友，不能超过空位数');const r=newRequest('player','邀请你来房间一起玩');r.maxGuests=ids.length;r.host={accepted:true,reply:'你发出的入房邀请',friendEstimate:ids.length,candidates:ids.map(id=>({id,basis:'memory',reason:'玩家已添加的好友'})),selectedIds:[...ids]};await save(t=>{t.gameLobbies!.find(l=>l.id===lobbyId.value)!.requests.push(r);});await recruit(r.id,save,check,signal);});
  const resume=()=>operation(async(save,check,signal)=>{const r=lobbyPending(activeLobby());if(r)await recruit(r.id,save,check,signal);});
+ const randomGuests=(count:number)=>operation(async(save,check,signal)=>{
+  const l=activeLobby();if(l.kind!=='werewolf'||lobbyPending(l)||!Number.isInteger(count)||count<1||count>16-lobbyMembers(l).length)throw Error('请选择空位范围内的人数，并先完成已有邀请。');
+  if((w.active!.terminal?.gameNpcs?.length||0)+count>600)throw Error('本存档随机角色已达上限，请先备份整理。');
+  const p=profile();if(!p)throw Error('请先配置终端API');if(!w.connectionReady(p)&&!await w.connectProfile(p))throw Error('终端API连接失败');check();
+  progress.value='正在找来'+count+'位学院路人…';const existingNames=[w.active!.persona.name,...actors.value.map(a=>a.name)];
+  const answer=await new HttpGateway().terminal({task:'game-random-npcs',sessionId:w.active!.id,actorIds:[],context:{count,existingNames}},p,w.credentials[p.id]||'',AbortSignal.any([signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]));check();activeLobby();
+  const npcs=cleanGameNpcResult(answer,count,existingNames).map(n=>({...n,version:1 as const,id:'game-npc:'+terminalId()}));
+  await save(t=>{const current=t.gameLobbies!.find(x=>x.id===l.id)!;(t.gameNpcs||=[]).push(...npcs);current.requests.push({id:terminalId(),helperId:'player',input:'邀请学院路人一起玩',maxGuests:count,excludedIds:lobbyMembers(current),host:{accepted:true,reply:'随机路人已加入房间。',friendEstimate:count,candidates:npcs.map(n=>({id:n.id,basis:'profile',reason:'愿意参加本局的学院路人'})),selectedIds:npcs.map(n=>n.id)},guests:npcs.map(n=>({id:n.id,accepted:true,reply:n.identity+' · '+n.personality}))});});
+ });
  async function start(){let target='';await operation(async(save)=>{const l=activeLobby();if(!lobbyReady(l))throw Error('人数不足或仍有人未答复，不能开局');const ids=lobbyMembers(l);if(ids.some(id=>id!=='player'&&!actors.value.some(a=>a.id===id)))throw Error('入座角色已不在存档');await save(t=>{const current=t.gameLobbies!.find(x=>x.id===l.id)!;if(l.kind==='drawing'){const games=t.drawingGames||=[];if(games.length>=100)throw Error('你画我猜记录已达100局，请先备份整理。');const g=createDrawingGame(ids.map(id=>({id,name:name(id)})),l.anchor,l.name);games.push(g);current.targetId=g.id;}else if(l.kind==='werewolf'){const clock=terminalStoryClock(w.state,w.active!.opening),g=createWerewolf(ids.map(id=>({id,name:name(id)})),l.anchor,[clock.label,clock.time].join(' '));if((t.werewolfGames||[]).length>=1000)throw Error('对局已达上限');(t.werewolfGames||=[]).push(g);current.targetId=g.id;}else{const r=createPartyRoom(l.kind,ids.slice(1),l.name,l.style,l.partyRoomId||terminalId());r.invitations=Object.fromEntries(ids.filter(id=>id!=='player').map(id=>[id,'accepted']));r.inviteReplies=Object.fromEntries(current.requests.flatMap(q=>q.guests.filter(g=>g.accepted).map(g=>[g.id,g.reply])));if(l.partyRoomId){const i=t.partyRooms!.findIndex(x=>x.id===l.partyRoomId);if(i<0)throw Error('原房间不存在');r.inviteReplies={...Object.fromEntries(Object.entries(t.partyRooms![i].inviteReplies).filter(([id])=>r.members.includes(id))),...r.inviteReplies};t.partyRooms![i]=r;}else{if((t.partyRooms||[]).length>=20)throw Error('聚会房间已达上限');(t.partyRooms||=[]).push(r);}current.targetId=r.id;}target=current.targetId!;});});return error.value?'':target;}
- return {lobbyId,lobby,lobbies,members,friends,available,outsiders,pending,blocked,working,error,progress,name,create,help,direct,resume,start,cancel};
+ return {lobbyId,lobby,lobbies,members,friends,available,outsiders,pending,blocked,working,error,progress,name,create,help,direct,resume,start,cancel,randomGuests};
 }

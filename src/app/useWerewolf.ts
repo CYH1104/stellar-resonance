@@ -1,3 +1,4 @@
+import {gameNpcActors} from '../domain/gameNpcs';
 import {wolfAddressing} from '../domain/werewolfPresentation';
 import {visibleStoryGameInvites} from '../domain/storyGameInvites';
 import {computed,ref,watch,onScopeDispose,toRaw} from 'vue';
@@ -15,7 +16,7 @@ export function useWerewolf(w:ViewModel){
  const recapSpeaker=ref(''),recapDraft=ref('');
  const gameId=ref(''),picked=ref<string[]>([]),draft=ref(''),target=ref(''),secondTarget=ref(''),error=ref(''),working=ref(false),active=ref(true);
  const terminal=computed(()=>w.active?.terminal||emptyTerminal());
- const actors=computed(()=>[...(w.state?.characters||w.active?.initial.characters||[]),...(terminal.value.contacts||[]).filter(c=>!w.state?.characters.some(a=>a.id===c.id))]);
+ const actors=computed(()=>[...(w.state?.characters||w.active?.initial.characters||[]),...gameNpcActors(terminal.value.gameNpcs),...(terminal.value.contacts||[]).filter(c=>!w.state?.characters.some(a=>a.id===c.id))]);
  const name=(id:string)=>id==='player'?w.active?.persona.name||'我':actors.value.find(a=>a.id===id)?.name||id;
  const friends=computed(()=>terminal.value.friends.filter(f=>f.status==='accepted'&&(!f.anchor||!!w.active&&terminalAnchorActive(w.active,f.anchor))).map(f=>({id:f.id,name:name(f.id)})));
  const games=computed(()=>(terminal.value.werewolfGames||[]).filter(g=>!!w.active&&terminalAnchorActive(w.active,g.anchor)&&(!g.invitationId||visibleStoryGameInvites(w.active).some(i=>i.id===g.invitationId))));
@@ -84,7 +85,7 @@ export function useWerewolf(w:ViewModel){
  async function modelReply(g:WerewolfGame,task:WolfTask,actor:string,check:()=>void,signal:AbortSignal){
   check();const p=profile.value;if(!p)throw Error('请先设置终端API。');
   const r=wolfRequest(g,task,actor);
-  const traits=r.actorIds.map(id=>{const a=actors.value.find(a=>a.id===id);return {id,personality:a?[a.identity,a.relationship].filter(v=>typeof v==='string').join('\n').slice(0,6000):''};});
+  const traits=r.actorIds.map(id=>{const a=actors.value.find(a=>a.id===id);return {id,personality:a?[a.identity,a.relationship,terminal.value.gameNpcs?.find(n=>n.id===id)?.personality].filter(v=>typeof v==='string').join('\n').slice(0,6000):''};});
   const answer=await new HttpGateway().terminal({task,sessionId:w.active!.id,actorIds:r.actorIds,context:{werewolf:r,traits,addressing:wolfAddressing(g.seats,w.active!.persona,actors.value,w.state?.player)}},p,w.credentials[p.id]||'',AbortSignal.any([signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]));check();return {r,answer};
  }
  async function request(g:WerewolfGame,task:WolfTask,actor:string,check:()=>void,signal:AbortSignal){const {r,answer}=await modelReply(g,task,actor,check,signal);return wolfActionFromResult(r,answer);}
