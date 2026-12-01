@@ -18,7 +18,9 @@ const block=e=>{e.preventDefault();e.stopImmediatePropagation();window.dispatchE
 // Fail closed for actions; navigation controls opt in explicitly.
 const shellIds=new Set(['enterRegistration','regBack','gateTheme','hostBack','officeButton','accountButton','chatEntry','apiSetupBtn','presetImportBtn','academySettings','academyCloudBackup','charPrev','charNext','foldCards']);
 const shellActions=new Set(['new','continue','chat','personas','memory','stu','full','export','settings','presets','worldbooks','theaters','relations','saves','map','map-back']);
-window.addEventListener('click',e=>{const el=e.target instanceof Element?e.target.closest('button,a,[role="button"],input[type="submit"],input[type="button"]'):null;if(!el)return;if(el.closest('[data-preview-nav]')||el.getAttribute('role')==='tab'||shellIds.has(el.id)||shellActions.has(el.getAttribute('data-module'))||shellActions.has(el.getAttribute('data-sact')))return;if(el.tagName==='A'&&el.getAttribute('href')==='/login')return;block(e);},true);
+window.addEventListener('click',e=>{const el=e.target instanceof Element?e.target.closest('button,a,[role="button"],input[type="submit"],input[type="button"],input[type="file"]'):null;if(!el)return;if(el.matches('input[type="file"]'))return block(e);if(el.closest('[data-preview-nav]')||el.getAttribute('role')==='tab'||shellIds.has(el.id)||shellActions.has(el.getAttribute('data-module'))||shellActions.has(el.getAttribute('data-sact')))return;if(el.tagName==='A'&&el.getAttribute('href')==='/login')return;block(e);},true);
+window.addEventListener('change',e=>{if(e.target instanceof Element&&e.target.matches('input[type="file"]'))block(e);},true);
+window.addEventListener('drop',e=>{if(e.dataTransfer?.types.includes('Files'))block(e);},true);
 window.addEventListener('submit',block,true);
 window.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target instanceof Element&&e.target.matches('input,textarea'))block(e);},true);
 window.addEventListener('pointerdown',e=>{if(e.target instanceof Element&&e.target.matches('canvas[aria-label="作画画布"]'))block(e);},true);

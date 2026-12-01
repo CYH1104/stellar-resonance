@@ -16,8 +16,17 @@ test('visitor shell can create demo IDs on HTTP where crypto.randomUUID is unava
  assert.notEqual(first,crypto.randomUUID());
 });
 test('registration preview serves full shell without authentication or user data and keeps APIs protected',async()=>{
- const dir=await mkdtemp(resolve(tmpdir(),'academy-preview-test-'));const card=JSON.parse(await readFile(resolve(root,'server/example/feature-demo.json'),'utf8'));let calls=0;const app=await createLocalServer({projectRoot:root,privateDir:dir,accountDirectory:resolve(dir,'accounts'),port:0,card,authRequired:true,invitesRequired:false,fetchImpl:async()=>{calls++;throw Error('should not call model');}});const base='http://127.0.0.1:'+await app.start();
+ const dir=await mkdtemp(resolve(tmpdir(),'academy-preview-test-'));const card=JSON.parse(await readFile(resolve(root,'server/example/feature-demo.json'),'utf8'));let calls=0;const app=await createLocalServer({projectRoot:root,privateDir:dir,accountDirectory:resolve(dir,'accounts'),port:0,card,channel:'stable',publicOrigin:'http://stable.example:8807',authRequired:true,invitesRequired:false,fetchImpl:async()=>{calls++;throw Error('should not call model');}});const base='http://127.0.0.1:'+await app.start();
  try{const login=await fetch(base+'/login');assert.match(await login.text(),/href="\/preview"/);const response=await fetch(base+'/preview');assert.equal(response.status,200);assert.equal(response.headers.get('set-cookie'),null);const html=await response.text();assert.match(html,/\/auth\/preview.js/);assert.doesNotMatch(html,/window.__ACADEMY_ACCOUNT__=|src="\/auth\/account.js"|\blocalStorage\b/);assert.match(html,/academyPreviewIndexedDB/);assert.equal((await fetch(base+'/auth/preview.js')).status,200);
- for(const path of ['/api/bootstrap','/api/character-cards','/api/map-assets'])assert.equal((await fetch(base+path)).status,401);for(const path of ['/api/personal-terminal','/api/generate','/api/cloud-backup'])assert.equal((await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status,401);assert.equal(calls,0);
+ for(const path of ['/api/bootstrap','/api/character-cards','/api/map-assets'])assert.equal((await fetch(base+path)).status,401);for(const path of ['/api/connection','/api/models','/api/personal-terminal','/api/generate','/api/cloud-backup'])assert.equal((await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status,401);
+ const registered=await fetch(base+'/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'preview-session@qq.com',password:'Preview-Session-Fixture-1'})});
+ assert.equal(registered.status,200);
+ const cookie=registered.headers.get('set-cookie').split(';')[0],{user}=await registered.json();
+ const previewWithCookie=await fetch(base+'/preview',{headers:{Cookie:cookie}});
+ assert.equal(previewWithCookie.status,200);
+ const signedInPreview=await previewWithCookie.text();
+ assert.equal(signedInPreview.includes(user.id),false);
+ assert.doesNotMatch(signedInPreview,/window.__ACADEMY_ACCOUNT__=|src="\/auth\/account.js"/);
+ assert.equal(calls,0);
  }finally{app.server.closeAllConnections();await new Promise(r=>app.server.close(r));await rm(dir,{recursive:true,force:true});}
 });
