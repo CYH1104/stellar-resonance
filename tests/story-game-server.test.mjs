@@ -30,7 +30,7 @@ test('NPC-only liar returns one private decision and public lines for the whole 
  assert.equal(out.replies.length,3);d.context.party.opponentDice={b:[6,6,6,6,6]};assert.throws(()=>terminalPlan(card,d));
 });
 test('NPC-only werewolf requests keep observer and unrelated identities out of wolf council',()=>{
- const g=createWerewolf(seats(all),{key:'opening:a',turnId:'',variantId:'',path:['a']},'今天',{hostId:'a',invitationId:'invite'});g.version=1;g.roles=['wolf','wolf','seer','witch','villager','villager'];
+ const g=createWerewolf(seats(all),{key:'opening:a',turnId:'',variantId:'',path:['a']},'今天',{hostId:'a',invitationId:'invite'});g.seats.sort((a,b)=>a.id.localeCompare(b.id));g.version=1;g.roles=['wolf','wolf','seer','witch','villager','villager'];
  const r=wolfRequest(g,'werewolf-council','a'),p=terminalPlan(card,{task:r.task,actorIds:r.actorIds,context:{werewolf:r,traits:r.actorIds.map(id=>({id,personality:'谨慎'}))}});
  const v=JSON.parse(p.messages.at(-1).content).view;assert.deepEqual(v.wolfIds,['a','b']);assert.equal(v.players.some(p=>p.id==='player'),false);assert.equal(v.roles,undefined);
  assert.equal(parseTerminalResult(JSON.stringify({opinions:[{id:'a',target:'e',reason:'判断'},{id:'b',target:'e',reason:'同意'}],target:'e'}),p).target,'e');

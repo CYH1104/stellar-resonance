@@ -27,7 +27,7 @@ async function start(){const id=await u.start();if(id)emit('ready',id);}
  <template v-else>
   <header><h3>{{u.lobby.name}}</h3><span v-if="kind==='werewolf'">已入座 {{u.members.length}} / 16 人 · 6人起</span><span v-else>等候入座 · {{u.members.length}} / {{gameSeatCount(kind)}} 人{{lobbyCapacity(kind)>gameSeatCount(kind)?'起':''}}</span></header>
   <p v-if="kind==='werewolf'">6～16人即可开局，满16人后停止邀请。按最终入座人数自动配牌。</p>
-  <p v-if="kind==='werewolf'&&u.members.length>=6" aria-label="本局配牌">{{werewolfLineup(u.members.length)}}<br>参考网易版型 · 无警长；6—7人明牌屠城，8人起暗牌屠边。</p>
+  <p v-if="kind==='werewolf'&&u.members.length>=6" aria-label="本局配牌">{{werewolfLineup(u.members.length)}}<br>无警长；6—7人明牌屠城，8人起暗牌屠边。</p>
   <div class="seats"><div v-for="id in u.members" :key="id"><TerminalActorAvatar :w="w" :id="id"/><strong>{{u.name(id)}}</strong><small>已入座</small></div><div v-for="n in Math.max(0,gameSeatCount(kind)-u.members.length)" :key="'empty'+n" class="empty-seat"><span>＋</span><small>等候朋友</small></div></div>
   <template v-if="!u.lobby.targetId">
    <details v-if="space>0" open><summary>邀请我的好友</summary><p v-if="!u.available.length">暂时没有可直接邀请的好友，可以在下面拜托好友代邀。</p><form v-else @submit.prevent="direct"><label v-for="f in u.available" :key="f.id" class="friend"><input v-model="picked" type="checkbox" :value="f.id" :disabled="roomBusy||!picked.includes(f.id)&&picked.length>=space">{{f.name}}</label><button type="submit" :disabled="roomBusy||!picked.length">发送入房邀请</button></form></details>
@@ -38,7 +38,7 @@ async function start(){const id=await u.start();if(id)emit('ready',id);}
     <small>好友可以拒绝帮忙；他推荐的人也会独立决定是否参加。不会把所有角色都当作他的好友。</small><button type="submit" :disabled="roomBusy||!helper||!message.trim()">拜托好友代邀</button>
    </form></details>
    <p v-if="u.pending&&!u.working">邀请尚未完成，已答复的人不会重复询问。<button type="button" :disabled="u.blocked" @click="u.resume">继续等待回应</button></p>
-   <button type="button" class="start" :disabled="u.blocked||!lobbyReady(u.lobby)" @click="start">{{kind==='werewolf'?'人数到齐 · 随机发身份':'人数到齐 · 进入游戏'}}</button>
+   <button type="button" class="start" :disabled="u.blocked||!lobbyReady(u.lobby)" @click="start">{{kind==='werewolf'?'人数到齐 · 随机入座发身份':'人数到齐 · 进入游戏'}}</button>
   </template>
   <button v-else type="button" @click="emit('ready',u.lobby.targetId)">返回游戏</button>
   <section v-if="u.lobby.requests.length" class="replies" aria-label="房间邀请记录"><h4>邀请记录</h4><article v-for="r in u.lobby.requests" :key="r.id"><strong>{{r.helperId==='player'?'我的邀请':'拜托'+u.name(r.helperId)+'代邀'}}</strong><p v-if="r.helperId!=='player'">你：{{r.input}}<template v-if="r.wantedId">（希望邀请{{u.name(r.wantedId)}}）</template></p><p>{{r.host?r.host.reply:'等待好友回应…'}}</p><small v-if="r.host&&!r.host.accepted">好友这次婉拒了，没有向其他人发出邀请。</small><small v-else-if="r.host&&!r.host.selectedIds.length">暂时没有合适的人选。</small><div v-for="id in r.host?.selectedIds||[]" :key="id" class="reply"><b>{{u.name(id)}}</b><span>{{r.guests.find(g=>g.id===id)?(r.guests.find(g=>g.id===id)!.accepted?'接受 · 已入座':'婉拒'):'等待回应'}}</span><p>{{r.guests.find(g=>g.id===id)?.reply}}</p></div></article></section>

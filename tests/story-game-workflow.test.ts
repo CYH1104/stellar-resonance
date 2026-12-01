@@ -57,6 +57,7 @@ for(const kind of ['truth','eleven','liar'] as const)it('drives a complete NPC-o
 it('NPC-only werewolf can advance its first night while the observer sees no private roles',async()=>{
  const {w,scope,invites,i}=fixture('werewolf');const invite=await invites.respond(i.id,'spectating');expect(invite).toBeTruthy();
  const u=scope.run(()=>useWerewolf(w))!;u.open(invite!.targetId!);expect(u.spectating.value).toBe(true);expect(u.humanAction.value).toBe('');expect(u.view.value).not.toHaveProperty('selfRole');
+ w.active!.terminal!.werewolfGames![0].seats.sort((a,b)=>a.id.localeCompare(b.id));
  w.active!.terminal!.werewolfGames![0].roles=['wolf','wolf','seer','hunter','villager','villager'];
  const api=vi.spyOn(HttpGateway.prototype,'terminal').mockImplementation(async(data:any)=>{
   const p=terminalPlan({characters:w.state!.characters,world:{entries:[]}},data);

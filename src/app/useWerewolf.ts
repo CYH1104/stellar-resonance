@@ -1,3 +1,4 @@
+import {wolfAddressing} from '../domain/werewolfPresentation';
 import {visibleStoryGameInvites} from '../domain/storyGameInvites';
 import {computed,ref,watch,onScopeDispose,toRaw} from 'vue';
 import type {ViewModel} from './useWorkspace';
@@ -73,7 +74,7 @@ export function useWerewolf(w:ViewModel){
   check();const p=profile.value;if(!p)throw Error('请先设置终端API。');
   const r=wolfRequest(g,task,actor);
   const traits=r.actorIds.map(id=>{const a=actors.value.find(a=>a.id===id);return {id,personality:a?[a.identity,a.relationship].filter(v=>typeof v==='string').join('\n').slice(0,6000):''};});
-  const answer=await new HttpGateway().terminal({task,sessionId:w.active!.id,actorIds:r.actorIds,context:{werewolf:r,traits}},p,w.credentials[p.id]||'',AbortSignal.any([signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]));check();return wolfActionFromResult(r,answer);
+  const answer=await new HttpGateway().terminal({task,sessionId:w.active!.id,actorIds:r.actorIds,context:{werewolf:r,traits,addressing:wolfAddressing(g.seats,w.active!.persona,actors.value,w.state?.player)}},p,w.credentials[p.id]||'',AbortSignal.any([signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]));check();return wolfActionFromResult(r,answer);
  }
  async function batch(tasks:{task:WolfTask;actor:string}[],check:()=>void,signal:AbortSignal){
   if(!tasks.length)return;check();const p=profile.value;if(!p)throw Error('请先设置终端API。');

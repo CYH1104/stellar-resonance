@@ -10,14 +10,15 @@ import {terminalAnchor} from '../src/domain/terminalLedger';
 import {cleanEditorDrafts,remapBackupArchive} from '../src/domain/backupArchive';
 import {actWerewolf,replayWerewolf,wolfRequest,validateWolfRequest,type WerewolfGame} from '../src/domain/werewolf';
 
-function snapshot(){
+function snapshot(shuffled=false){
  const s=newSession('兼容验收',{...blankPersona(),name:'玩家'},'开场');s.terminal=emptyTerminal();
  let g:WerewolfGame={version:2,id:'compat-wolf',at:'2026-11-29T10:00:00Z',storyDate:'星历578',anchor:terminalAnchor(s),seats:['player','a','b','c','d','e'].map(id=>({id,name:id})),roles:['villager','villager','wolf','hunter','seer','wolf'],actions:[]};
+ if(shuffled){g.seats=[...g.seats.slice(2),...g.seats.slice(0,2)];g.roles=[...g.roles.slice(2),...g.roles.slice(0,2)];}
  g=actWerewolf(g,[{type:'council',opinions:['b','e'].map(id=>({id,target:'a',reason:'判断'})),target:'a'},{type:'inspect',actor:'d',target:'b'},{type:'dawn'}]);
  while(['speech','lastwords'].includes(replayWerewolf(g).phase)){const r=replayWerewolf(g);g=actWerewolf(g,[{type:'speak',actor:r.order[r.index],text:'我的发言。'}]);}
  const voters=replayWerewolf(g).order;g=actWerewolf(g,[...voters.map(actor=>({type:'vote' as const,actor,target:actor==='b'?'player':'b'})),{type:'tally'},{type:'speak',actor:'b',text:'我的遗言。'}]);
  expect(g.actions).toHaveLength(16);expect(replayWerewolf(g).phase).toBe('night');
- s.terminal.werewolfGames=[g];s.terminal.gameLobbies=[{version:1,id:'compat-lobby',kind:'werewolf',name:'狼人杀',style:'',at:g.at,anchor:g.anchor,initialMembers:g.seats.map(x=>x.id),requests:[],targetId:g.id}];
+ s.terminal.werewolfGames=[g];s.terminal.gameLobbies=[{version:1,id:'compat-lobby',kind:'werewolf',name:'狼人杀',style:'',at:g.at,anchor:g.anchor,initialMembers:['player',...g.seats.filter(x=>x.id!=='player').map(x=>x.id)],requests:[],targetId:g.id}];
  s.terminal.conversations=[{id:'compat-chat',avatar:'',title:'朋友',group:false,members:['b'],announcement:'',unread:0,messages:[{id:'message1',sender:'b',text:'聊天记录保留',at:g.at}]}];
  const editorDrafts={'npc-generator':JSON.stringify({version:1,id:'',wish:'完整人设草稿',persona:{...blankPersona(),name:'NPC'},references:{userPersonaId:'session/'+s.id,worldbooks:true,preset:true}})};
  return {version:1 as const,sessions:[s],preferences:defaults(),archive:{version:1 as const,editorDrafts}};
@@ -50,4 +51,14 @@ describe('mixed-generation terminal save compatibility',()=>{
   const value=snapshot();(value.sessions[0].terminal!.werewolfGames![0] as any).version=99;expect(()=>parseBackup(backup(value))).toThrow();
   const draft=JSON.parse(value.archive.editorDrafts['npc-generator']);draft.futureField=true;expect(()=>cleanEditorDrafts({'npc-generator':JSON.stringify(draft)})).toThrow();
  });
+});
+it('shuffled seats retain action history and unrelated records through IndexedDB and backup restore',async()=>{
+ vi.stubGlobal('indexedDB',new IDBFactory());try{
+  const value=snapshot(true),name='shuffled-'+crypto.randomUUID(),game=value.sessions[0].terminal!.werewolfGames![0];expect(game.seats.findIndex(p=>p.id==='player')).toBe(4);
+  await seed(name,value);const repo=new IndexedDbRepository(name),loaded=await repo.read();expect(loaded!.sessions[0].terminal).toEqual(value.sessions[0].terminal);await repo.write(loaded!);
+  expect((await repo.read())!.sessions[0].terminal).toEqual(value.sessions[0].terminal);
+  for(const restored of [parseBackup(backup(value)),parseCloudSave(createCloudSave(value,value.preferences)).snapshot]){
+   expect(restored.sessions[0].terminal).toEqual(value.sessions[0].terminal);expect(restored.archive).toEqual(value.archive);const g=restored.sessions[0].terminal!.werewolfGames![0];expect(replayWerewolf(g).phase).toBe('night');expect(()=>validateWolfRequest(wolfRequest(g,'werewolf-council','e'))).not.toThrow();
+  }
+ }finally{vi.unstubAllGlobals();}
 });

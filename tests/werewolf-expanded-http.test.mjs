@@ -6,12 +6,14 @@ import {createLocalServer} from '../server/app.mjs';
 import {createWerewolf,werewolfRoles,wolfRequest,actWerewolf,isWolf} from '../src/domain/werewolf.ts';
 import {terminalPlan,parseTerminalResult} from '../server/personal-terminal.mjs';
 const anchor={key:'opening:test',turnId:'',variantId:'',path:['test']};
-function game(n=12){const g=createWerewolf(Array.from({length:n},(_,i)=>({id:i?'p'+i:'player',name:'座位'+i})),anchor,'今天');const roles=werewolfRoles(n);roles.splice(roles.indexOf('villager'),1);g.roles=['villager',...roles];return g;}
+function game(n=12){const g=createWerewolf(Array.from({length:n},(_,i)=>({id:i?'p'+i:'player',name:'座位'+i})),anchor,'今天');// Keep fixed seats in rule scenarios; random seating is tested separately.
+ const fixed=g;fixed.seats.sort((a,b)=>(a.id==='player'?-1:b.id==='player'?1:Number(a.id.slice(1))-Number(b.id.slice(1))));
+ const roles=werewolfRoles(n);roles.splice(roles.indexOf('villager'),1);g.roles=['villager',...roles];return g;}
 const who=(g,role)=>g.seats[g.roles.indexOf(role)].id;
 const wire=(g,task,actor)=>{const r=wolfRequest(g,task,actor);return {task,actorIds:r.actorIds,context:{werewolf:r,traits:r.actorIds.map(id=>({id,personality:'合成性格'}))}};};
 test('HTTP accepts guard, hunter, wolf king and more than six seats using one private model call per action',async()=>{
  const root=resolve(import.meta.dirname,'..'),card=JSON.parse(await readFile(resolve(root,'server/example/feature-demo.json'),'utf8'));let calls=0,invalid=false;
- const fetchImpl=async(_url,options)=>{calls++;const body=JSON.parse(options.body),r=JSON.parse(body.messages[1].content);assert.equal(r.view.roles,undefined);assert.equal(r.view.victim,undefined);assert.ok(body.messages[0].content.includes('人数适配版'));
+ const fetchImpl=async(_url,options)=>{calls++;const body=JSON.parse(options.body),r=JSON.parse(body.messages[1].content);assert.equal(r.view.roles,undefined);assert.equal(r.view.victim,undefined);assert.ok(body.messages[0].content.includes('无警长、无自爆'));assert.ok(!body.messages[0].content.includes('网易'));
  const result=r.task==='werewolf-council'?{opinions:r.actorIds.map(id=>({id,target:r.choices[0],reason:'判断'})),target:r.choices[0]}:{target:invalid?'missing':r.choices[0]};return Response.json({choices:[{message:{content:JSON.stringify(result)}}]});};
  const app=await createLocalServer({projectRoot:root,port:0,fetchImpl,card,channel:'test'}),port=await app.start(),base=`http://127.0.0.1:${port}`;
  try{const boot=await fetch(base+'/api/bootstrap'),cookie=boot.headers.get('set-cookie').split(';')[0],profile={id:'expanded',apiBaseUrl:'https://synthetic.example/v1',model:'synthetic-model',temperature:0.7,maxTokens:2000};

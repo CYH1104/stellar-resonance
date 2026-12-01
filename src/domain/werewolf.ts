@@ -3,7 +3,7 @@ import type {TerminalAnchor} from './terminalLedger';
 export type WolfRole='wolf'|'wolfKing'|'villager'|'seer'|'witch'|'guard'|'hunter';
 export const isWolf=(role:WolfRole)=>role==='wolf'||role==='wolfKing';
 export const WEREWOLF_MIN_PLAYERS=6,WEREWOLF_MAX_PLAYERS=16;
-/** Six-player and twelve-player compositions reference NetEase. Other sizes are adaptations. */
+/** Role composition follows the number of participants. */
 export function werewolfRoles(count:number):WolfRole[]{
  if(!Number.isSafeInteger(count)||count<WEREWOLF_MIN_PLAYERS)throw Error('狼人杀至少需要6人');
  const wolves=Math.floor(count/3),gods:WolfRole[]=count<8?['seer','hunter']:count<12?['seer','witch','hunter']:['seer','witch','hunter','guard'];
@@ -15,7 +15,7 @@ export function werewolfLineup(count:number){
 }
 export function werewolfRulesFor(version:1|2,count:number){
  if(version===1)return wolfRules;
- return `${count}人局：${werewolfLineup(count)}。参考网易角色规则的人数适配版，无警长、无自爆。${count<8?'明牌屠城：出局公布身份，好人全部出局狼人胜。':'暗牌屠边：村民全部出局或神职全部出局狼人胜，普通出局不翻身份。'}狼人（含狼王）全灭好人胜，人数持平不判胜。同轮双方全灭好人胜。狼人每夜共同一刀，可自刀或刀队友。预言家只查好人/狼人。女巫一救一毒，每夜最多一瓶，不可自救；解药用完不再知道刀口。守卫可自守或空守，不能连续两晚守同一人；防狼刀不防毒，同守同救者死亡。猎人、狼王非中毒出局可以开枪带走一人，也可放弃；开枪链结算后判胜。首夜死者和白天出局者有遗言。投票不可自投、可弃票；平票者补充发言，其他存活者复投，再平票或全弃票无人出局。公开发言允许诈身份，终局不额外公布存活者身份。`;
+ return `${count}人局：${werewolfLineup(count)}。无警长、无自爆。${count<8?'明牌屠城：出局公布身份，好人全部出局狼人胜。':'暗牌屠边：村民全部出局或神职全部出局狼人胜，普通出局不翻身份。'}狼人（含狼王）全灭好人胜，人数持平不判胜。同轮双方全灭好人胜。狼人每夜共同一刀，可自刀或刀队友。预言家只查好人/狼人。女巫一救一毒，每夜最多一瓶，不可自救；解药用完不再知道刀口。守卫可自守或空守，不能连续两晚守同一人；防狼刀不防毒，同守同救者死亡。猎人、狼王非中毒出局可以开枪带走一人，也可放弃；开枪链结算后判胜。首夜死者和白天出局者有遗言。投票不可自投、可弃票；平票者补充发言，其他存活者复投，再平票或全弃票无人出局。公开发言允许诈身份，终局不额外公布存活者身份。`;
 }
 export const wolfRoleNames:Record<WolfRole,string>={wolf:'狼人',villager:'村民',seer:'预言家',witch:'女巫',guard:'守卫',hunter:'猎人',wolfKing:'狼王'};
 export interface WolfSeat {id:string;name:string}
@@ -51,10 +51,12 @@ const id=(v:unknown):v is string=>str(v,128)&&!['host','__proto__','constructor'
 export const wolfRole=(g:WerewolfGame,who:string):WolfRole=>g.roles[g.seats.findIndex(s=>s.id===who)];
 const roles:WolfRole[]=['wolf','wolf','villager','villager','seer','witch'];
 export function createWerewolf(seats:WolfSeat[],anchor:TerminalAnchor,storyDate:string,hosted?:{hostId:string;invitationId:string}):WerewolfGame {
- if(seats.length<WEREWOLF_MIN_PLAYERS||seats.length>WEREWOLF_MAX_PLAYERS||(seats.some(p=>p.id==='player')?seats[0]?.id!=='player':!hosted?.hostId)||new Set(seats.map(s=>s.id)).size!==seats.length)fail();
- const shuffled=werewolfRoles(seats.length);
- for(let i=shuffled.length-1;i>0;i--){const range=i+1,limit=0x100000000-0x100000000%range;let n;do{n=crypto.getRandomValues(new Uint32Array(1))[0];}while(n>=limit);const j=n%range;[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];}
- const g:WerewolfGame={...hosted,version:2,id:crypto.randomUUID(),at:new Date().toISOString(),storyDate:storyDate||'剧情当前时间',anchor:clone(anchor),seats:clone(seats),roles:shuffled,actions:[]};validateWerewolf(g);return g;
+ if(seats.length<WEREWOLF_MIN_PLAYERS||seats.length>WEREWOLF_MAX_PLAYERS||(!seats.some(p=>p.id==='player')&&!hosted?.hostId)||new Set(seats.map(s=>s.id)).size!==seats.length)fail();
+ const shuffled=werewolfRoles(seats.length),ordered=clone(seats);
+ for(const deck of [shuffled,ordered]){
+ for(let i=deck.length-1;i>0;i--){const range=i+1,limit=0x100000000-0x100000000%range;let n;do{n=crypto.getRandomValues(new Uint32Array(1))[0];}while(n>=limit);const j=n%range;[deck[i],deck[j]]=[deck[j],deck[i]];}
+ }
+ const g:WerewolfGame={...hosted,version:2,id:crypto.randomUUID(),at:new Date().toISOString(),storyDate:storyDate||'剧情当前时间',anchor:clone(anchor),seats:ordered,roles:shuffled,actions:[]};validateWerewolf(g);return g;
 }
 function initial(g:WerewolfGame):WolfState{return {day:1,phase:'night',alive:g.seats.map(s=>s.id),log:[{speaker:'host',text:g.version===1?'六人局开始。身份已私下发放，天黑请闭眼。':`${g.seats.length}人局开始。${werewolfLineup(g.seats.length)}。身份已私下发放，天黑请闭眼。`}],night:{},inspections:{},guardLastTarget:null,shots:[],deathWords:[],antidote:true,poison:true,order:[],index:0,votes:{},pk:[],afterWords:'speech'};}
 function name(g:WerewolfGame,who:string){return g.seats.find(s=>s.id===who)?.name||who;}
@@ -146,7 +148,7 @@ export function validateWerewolf(g:WerewolfGame){
  keys(g.anchor,['key','turnId','variantId','path']);if(!str(g.anchor.key,200)||typeof g.anchor.turnId!=='string'||typeof g.anchor.variantId!=='string'||!Array.isArray(g.anchor.path)||g.anchor.path.some(p=>!str(p,200)))fail();
  for(const p of g.seats){keys(p,['id','name']);if(!id(p.id)||!str(p.name,100))fail();}
  if(g.hostId!==undefined&&(!id(g.hostId)||g.hostId==='player'||!g.seats.some(p=>p.id===g.hostId)||!id(g.invitationId))||g.invitationId!==undefined&&g.hostId===undefined)fail();
- if((g.seats.some(p=>p.id==='player')?g.seats[0].id!=='player':!g.hostId)||new Set(g.seats.map(p=>p.id)).size!==g.seats.length)fail();for(const a of g.actions)if(!obj(a))fail();replayWerewolf(g);
+ if((!g.seats.some(p=>p.id==='player')&&!g.hostId)||new Set(g.seats.map(p=>p.id)).size!==g.seats.length)fail();for(const a of g.actions)if(!obj(a))fail();replayWerewolf(g);
 }
 export function validateWerewolfGames(v:WerewolfGame[]){if(!Array.isArray(v)||v.length>1000||new Set(v.map(g=>g?.id)).size!==v.length)fail();v.forEach(validateWerewolf);}
 export interface WolfView {gameVersion?:2;guardLastTarget?:string|null;shooting?:string|null;gameId:string;day:number;phase:WolfState['phase'];selfId:string;selfRole:WolfRole;players:(WolfSeat&{alive:boolean})[];publicLog:WolfLine[];wolfIds?:string[];inspections?:{day:number;target:string;result:'wolf'|'good'}[];medicine?:{antidote:boolean;poison:boolean};victim?:string;opinions?:WolfOpinion[];speaking:string|null;voteTargets:string[];winner?:'wolf'|'good'}

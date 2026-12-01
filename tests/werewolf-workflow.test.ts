@@ -92,3 +92,12 @@ it('NPC guard and shot requests use dedicated tasks; large vote batches share a 
  const second=setup(modernRoles('villager'),2);vi.mocked(HttpGateway.prototype.terminal).mockImplementation(async input=>{const c=input as any;calls.push(c);return c.task==='werewolf-medicine'?{save:false,poison:null}:modernAnswer(c,'j');});
  await second.u.resume();expect(second.u.view.value?.phase).toBe('shot');await second.u.resume();expect(second.u.error.value).toBe('');expect(calls.some(c=>c.task==='werewolf-shoot')).toBe(true);
 });
+it('a later player seat pauses NPC speech at the correct turn and sends only the seated identity context',async()=>{
+ const {w,u}=setup(),g=w.active!.terminal!.werewolfGames![0];g.seats=[...g.seats.slice(2),...g.seats.slice(0,2)];g.roles=[...g.roles.slice(2),...g.roles.slice(0,2)];
+ w.active!.persona.identity='学院教官';w.active!.persona.background='PRIVATE_BACKGROUND';w.state!.characters[0].relationship='称呼用户为教官';
+ const calls:any[]=[];vi.spyOn(HttpGateway.prototype,'terminal').mockImplementation(async input=>{calls.push(input);return answer(input);});
+ await u.resume();expect(u.view.value?.phase).toBe('speech');expect(u.humanAction.value).toBe('');await u.resume();expect(u.error.value).toBe('');expect(u.humanAction.value).toBe('speak');expect(u.view.value?.speaking).toBe('player');
+ expect(calls.filter(c=>c.task==='werewolf-speak').map(c=>c.actorIds[0])).toEqual(['b','c','d','e']);
+ for(const c of calls){expect(c.context.addressing.find((p:any)=>p.id==='player')).toEqual({id:'player',identity:'学院教官'});expect(JSON.stringify(c)).not.toContain('PRIVATE_BACKGROUND');}
+ expect(calls[0].context.traits.find((t:any)=>t.id==='a').personality).toContain('教官');
+});

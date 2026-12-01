@@ -10,3 +10,15 @@ test('one response contains both wolf suggestions and final nonhuman knife, reje
 test('malformed reply is not silently repaired through another API call',()=>{const p=terminalPlan(card,data(game(),'werewolf-council','a'));assert.throws(()=>parseTerminalResult('{bad',p),e=>e.retryable===false&&e.reason==='WEREWOLF_FORMAT_INVALID'&&e.raw===undefined);});
 test('seer response contains only target, legitimate result is computed by game engine',()=>{const p=terminalPlan(card,data(game(),'werewolf-inspect','c'));assert.deepEqual(parseTerminalResult('```json\n{"target":"d"}\n```',p),{target:'d'});assert.throws(()=>parseTerminalResult('{"target":"d","role":"witch"}',p));});
 test('witch receives knife victim without cause or true identity; roles and inventory cannot be smuggled',()=>{const g=actWerewolf(game(),[{type:'council',opinions:[{id:'a',target:'a',reason:'自刀骗救'},{id:'b',target:'a',reason:'同意'}],target:'a'}]);const d=data(g,'werewolf-medicine','d'),p=terminalPlan(card,d),v=JSON.parse(p.messages[1].content).view;assert.equal(v.victim,'a');assert.equal(v.wolfIds,undefined);assert.equal(v.opinions,undefined);d.context.werewolf.view.players[1].role='wolf';assert.throws(()=>terminalPlan(card,d));});
+test('keeps card personality and current relationship, with only seated identity labels',()=>{
+ const d=data(game(),'werewolf-council','a');d.context.traits[0].personality='学生，称裴砚为教官';d.context.addressing=d.context.werewolf.view.players.map(p=>({id:p.id,identity:p.id==='player'?'学院教官':'学生'}));
+ const p=terminalPlan(card,d),ctx=JSON.parse(p.messages[1].content);assert.match(ctx.actors[0].personality,/冷静谨慎/);assert.match(ctx.actors[0].currentIdentityAndRelationship,/教官/);assert.equal(ctx.participants[0].identity,'学院教官');assert.match(p.messages[0].content,/不把所有人都当学生/);
+ d.context.addressing[0].privateMemory='SECRET';assert.throws(()=>terminalPlan(card,d));
+});
+test('cleans generated speech and council reasons without changing action IDs or the stored request',()=>{
+ const g=game();g.seats[0].name='裴砚';const p=terminalPlan(card,data(g,'werewolf-council','a')),before=JSON.stringify(p.request);
+ const raw={opinions:[{id:'a',target:'player',reason:'player 裴砚值得注意'},{id:'b',target:'player',reason:'先选 player'}],target:'player'},clean=parseTerminalResult(JSON.stringify(raw),p);
+ assert.equal(clean.target,'player');assert.equal(clean.opinions[0].target,'player');assert.equal(clean.opinions[0].reason,'裴砚值得注意');assert.equal(clean.opinions[1].reason,'先选 裴砚');assert.equal(JSON.stringify(p.request),before);
+ const h=actWerewolf(g,[{type:'council',opinions:[{id:'a',target:'e',reason:'判断'},{id:'b',target:'e',reason:'同意'}],target:'e'},{type:'inspect',actor:'c',target:'player'},{type:'medicine',actor:'d',save:true,poison:null},{type:'dawn'},{type:'speak',actor:'player',text:'先听大家说。'}]);
+ const speech=terminalPlan(card,data(h,'werewolf-speak','a'));assert.equal(parseTerminalResult('{"text":"昨夜查验 player 裴砚。"}',speech).text,'昨夜查验 裴砚。');assert.match(speech.messages[0].content,/长短随性格和局势/);
+});
