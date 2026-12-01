@@ -14,6 +14,9 @@ importers:
       '@noble/ciphers':
         specifier: 2.1.1
         version: 2.1.1
+      '@noble/hashes':
+        specifier: 2.0.1
+        version: 2.0.1
       vue:
         specifier: 3.5.44
         version: 3.5.44(typescript@5.9.3)
@@ -70,6 +73,10 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
+
+  '@noble/hashes@2.0.1':
+    resolution: {integrity: sha512-XlOlEbQcE9fmuXxrVTXCTlG2nlRXa9Rj3rr5Ue/+tX+nmkgbX720YHh0VR3hBF9xDvwnb8D2shVGOwNx+ulArw==}
+    engines: {node: '>= 20.19.0'}
 
   '@noble/ciphers@2.1.1':
     resolution: {integrity: sha512-bysYuiVfhxNJuldNXlFEitTVdNnYUc+XNJZd7Qm2a5j1vZHgY+fazadNFWFaMK/2vye0JVlxV3gHmC0WDfAOQw==}
@@ -569,6 +576,8 @@ snapshots:
       '@jridgewell/sourcemap-codec': 1.6.0
 
   '@noble/ciphers@2.1.1': {}
+
+  '@noble/hashes@2.0.1': {}
 
   '@oxc-project/types@0.153.0': {}
 

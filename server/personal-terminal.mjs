@@ -1,3 +1,4 @@
+import {withCharacterStickers,filterCharacterStickers} from './terminal-stickers.mjs';
 import {withoutNpcProfiles} from './local-npc-context.mjs';
 import {gameRecruitmentPlan,parseGameRecruitmentResult} from './game-recruitment.mjs';
 import {werewolfPlan,parseWerewolfResult} from './werewolf.mjs';
@@ -44,7 +45,7 @@ export function terminalPlan(card,data,privateBooks=[]){
  if(typeof data?.task==='string'&&data.task.startsWith('game-friends-'))return gameRecruitmentPlan(card,withoutNpcProfiles(data));
  if(typeof data?.task==='string'&&data.task.startsWith('werewolf-'))return werewolfPlan(card,withoutNpcProfiles(data));
  if(typeof data?.task==='string'&&data.task.startsWith('party-'))return partyPlan(card,data,privateBooks);
- return appendTerminalCharacterContext(terminalPlanWithinContext(card,withoutNpcProfiles(data)),card,data,privateBooks);
+ return withCharacterStickers(appendTerminalCharacterContext(terminalPlanWithinContext(card,withoutNpcProfiles(data)),card,data,privateBooks),data);
 }
 function terminalPlanWithinContext(card,data){
  const roster=terminalActors(card,data.context?.state);
@@ -123,6 +124,7 @@ export function parseTerminalResult(content,plan){
  try{let text=stripReasoning(content).trim();text=text.replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i,'$1');r=JSON.parse(text);}catch{throw terminalResultError('MODEL_JSON_INVALID',true);}
  try{
  if(!r||typeof r!=='object'||Array.isArray(r))throw terminalResultError('RESULT_FORMAT_INVALID',true);
+ filterCharacterStickers(r,plan);
  if(plan.task==='review'){if(r.valid!==true)throw Error();return {valid:true};}
  if(plan.task==='group-plan'){const existing=plan.conversation?.group&&Array.isArray(plan.conversation.members)?plan.conversation.members:r.members;if(typeof r.ownerId!=='string'||!r.ownerId.trim()||!Array.isArray(r.members)||r.members.length>50||r.members.some(id=>!plan.ids.includes(id))||new Set(r.members).size!==r.members.length||!['player',...existing].includes(r.ownerId)||!Array.isArray(r.adminIds)||r.adminIds.length>2||new Set(r.adminIds).size!==r.adminIds.length||r.adminIds.some(id=>!['player',...existing].includes(id)||id===r.ownerId)||typeof r.announcement!=='string'||r.announcement.length>1000)throw Error();return {ownerId:r.ownerId,adminIds:r.adminIds,members:r.members,announcement:r.announcement};}
  if(plan.task==='bootstrap-groups'){if(!Array.isArray(r.groups)||r.groups.length<2||r.groups.length>5)throw Error();const groups=r.groups.map(g=>{if(!str(g.title,60)||!Array.isArray(g.members)||!g.members.length||g.members.length>50||new Set(g.members).size!==g.members.length||g.members.some(id=>!plan.ids.includes(id))||!['player',...g.members].includes(g.ownerId)||!Array.isArray(g.adminIds)||g.adminIds.length>2||new Set(g.adminIds).size!==g.adminIds.length||g.adminIds.some(id=>!['player',...g.members].includes(id)||id===g.ownerId)||typeof g.announcement!=='string'||g.announcement.length>1000)throw Error();return {title:g.title,members:g.members,ownerId:g.ownerId,adminIds:g.adminIds,announcement:g.announcement};});if(new Set(groups.map(g=>g.title)).size!==groups.length)throw Error();const requests=r.friendRequests??[];if(!Array.isArray(requests)||requests.length>3||new Set(requests.map(f=>f.id)).size!==requests.length||requests.some(f=>!plan.ids.includes(f.id)||!str(f.reason,1000)))throw Error();return {groups,friendRequests:requests.map(f=>({id:f.id,reason:f.reason}))};}

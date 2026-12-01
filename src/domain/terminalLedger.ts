@@ -1,3 +1,4 @@
+import {terminalChatText} from './terminalChat.ts';
 import type {Session,Memory} from './contracts';
 import {memoryReady} from './memories.ts';
 import type {PersonalTerminal,TerminalMessage} from './personalTerminal';
@@ -161,7 +162,7 @@ export function terminalPrivateChats(s:Session,before=s.turns.length,hint=''):Te
  rows.sort((a,b)=>Number(b.relevant)-Number(a.relevant)||b.last-a.last||b.order-a.order);
  const prepared=rows.slice(0,terminalPrivateChatLimits.chats).map(row=>{
   const keep=row.messages.slice(-terminalPrivateChatLimits.messages);
-  const trimmed=keep.map(m=>{const cut=cutPrivateText(m.text,terminalPrivateChatLimits.messageChars);return {sender:m.sender,text:cut.text,...(cut.truncated?{truncated:true}:{})};});
+  const trimmed=keep.map(m=>{const cut=cutPrivateText(terminalChatText(m),terminalPrivateChatLimits.messageChars);return {sender:m.sender,text:cut.text,...(cut.truncated?{truncated:true}:{})};});
   return {row,trimmed,countDropped:row.messages.length>keep.length,perMessageTruncated:keep.some((m,i)=>!!trimmed[i].truncated)};
  });
  if(!prepared.length)return [];

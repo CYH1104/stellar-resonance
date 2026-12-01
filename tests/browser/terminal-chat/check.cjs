@@ -53,6 +53,12 @@ const base=process.env.CHAT_TEST_URL||'http://127.0.0.1:5197',out=process.env.CH
    await page.getByRole('button',{name:'收起终端提示'}).click();await page.getByRole('button',{name:'导入并保存',exact:true}).click();await page.waitForFunction(()=>window.fixture.w.active.terminal.stickers.some(s=>s.name==='新收藏'));assert.equal(await input.inputValue(),'');
    await page.getByRole('button',{name:'完成',exact:true}).click();assert.equal(await page.getByRole('button',{name:/^移除表情包/}).count(),0);
    await page.getByRole('button',{name:'选择表情包：新收藏',exact:true}).click();assert.match(await page.locator('.pt-selected-sticker img').getAttribute('alt'),/新收藏/);await page.getByRole('button',{name:'发送',exact:true}).click();await page.waitForFunction(()=>window.fixture.calls.length===1);assert.equal(await page.evaluate(()=>window.fixture.w.active.terminal.conversations[0].messages.filter(m=>m.sender==='player'&&m.sticker?.name==='新收藏').length),1);
+   await page.waitForFunction(()=>window.fixture.w.active.terminal.conversations[0].messages.some(m=>m.sender==='a'&&m.text==='收到啦'&&m.sticker?.name==='竖图'));
+   assert.deepEqual(await page.evaluate(()=>window.fixture.calls[0].context.stickerNames),['竖图','动图','新收藏']);
+   const actorSticker=page.locator('.pt-bubble').filter({hasText:'收到啦'}).getByRole('img',{name:'竖图',exact:true});
+   await actorSticker.waitFor({state:'visible'});await actorSticker.scrollIntoViewIfNeeded();
+   assert.equal(await actorSticker.evaluate(el=>el.complete&&el.naturalHeight>0&&getComputedStyle(el).objectFit==='contain'),true);
+   if(width===390)await page.screenshot({path:path.join(out,'actor-sticker-390.png')});
    // Same reply path works in private chat and dismissal does not close the terminal.
    await page.evaluate(()=>window.fixture.chat(false));await page.locator('.pt-bubble').first().click({button:'right'});await reply.click();assert.match(await page.locator('.pt-reply-draft').innerText(),/晚上一起吃饭吧/);
    if(width===390)await page.screenshot({path:path.join(out,'private-reply-390.png')});
@@ -66,7 +72,7 @@ const base=process.env.CHAT_TEST_URL||'http://127.0.0.1:5197',out=process.env.CH
     await page.getByRole('button',{name:'取消表情包'}).click();await page.getByRole('button',{name:'表情包',exact:true}).click();await page.getByRole('textbox',{name:'搜索已收藏表情包'}).fill('收藏199');assert.equal(await page.getByRole('button',{name:/^选择表情包/}).count(),1);
     await cdp.detach();
    }
-   assert.deepEqual(errors,[]);results.push({width,height,rightClick:true,keyboard:true,touchHold:true,preview:true,scrollCancel:true,categories:true,management:true,saveFailure:true,send:true,privateReply:true});console.log('PASS',width+'x'+height);await page.close();
+   assert.deepEqual(errors,[]);results.push({width,height,rightClick:true,keyboard:true,touchHold:true,preview:true,scrollCancel:true,categories:true,management:true,saveFailure:true,send:true,actorSticker:true,privateReply:true});console.log('PASS',width+'x'+height);await page.close();
   }
   fs.writeFileSync(path.join(out,'receipt.json'),JSON.stringify(results,null,2));
  }finally{await browser.close();}

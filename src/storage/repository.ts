@@ -9,6 +9,7 @@ import {cleanEditorDrafts} from '../domain/backupArchive';
 export class IndexedDbRepository implements Repository {
   private connection?: Promise<IDBDatabase>;
   private loaded=false;
+  private readFailed=false;
   private restoreOwner?:string;
   private revision?:number;
   private rows:SnapshotRows=new Map();
@@ -38,10 +39,11 @@ export class IndexedDbRepository implements Repository {
     return opening;
   }
   async read(): Promise<Snapshot | undefined> {
+    this.readFailed=true;
     const db = await this.open();
     return new Promise((resolve,reject) => {
       const tx = db.transaction(['workspace','records'],'readonly'),state=tx.objectStore('workspace').get('record-state'),keys=tx.objectStore('records').getAllKeys(),values=tx.objectStore('records').getAll();
-      tx.oncomplete=()=>{try{if(state.result?.format!==recordFormat||!Number.isSafeInteger(state.result.revision))throw Error('存档记录版本不兼容');const rows=new Map(keys.result.map((key,i)=>[String(key),values.result[i] as string]));validateRowKeys(rows);const raw=rowsSnapshot(rows),value=raw?parseBackup(backup(raw)):undefined;this.rows=rows;this.revision=state.result.revision;this.loaded=true;resolve(value);}catch(e){reject(e);}};
+      tx.oncomplete=()=>{try{if(state.result?.format!==recordFormat||!Number.isSafeInteger(state.result.revision))throw Error('存档记录版本不兼容');const rows=new Map(keys.result.map((key,i)=>[String(key),values.result[i] as string]));validateRowKeys(rows);if(state.result.initialized&&!rows.size)throw Error("存档记录缺失，已停止读取和覆盖");const raw=rowsSnapshot(rows),value=raw?parseBackup(backup(raw)):undefined;this.rows=rows;this.revision=state.result.revision;this.loaded=true;this.readFailed=false;resolve(value);}catch(e){reject(e);}};
       tx.onerror=tx.onabort=()=>reject(new Error('本地存档读取失败'));
     });
   }
@@ -49,10 +51,11 @@ export class IndexedDbRepository implements Repository {
     const safe=parseBackup(backup(value)),rows=snapshotRows(safe);await this.commitRows(rows,true,{recoveryFor,completeRestore,editorDrafts:safe.archive?.editorDrafts,...(safe.archive?.newGameDraft?{newGameDraft:JSON.stringify(safe.archive.newGameDraft)}:{})});
   }
   private async commitRows(next:SnapshotRows,replace=false,options:{recoveryFor?:string;completeRestore?:boolean;credentials?:LocalApiCredentials;editorChange?:{key:string;text:string|null};editorDrafts?:Record<string,string>;newGameDraft?:string}={}){
+    if(this.readFailed)throw Error("旧存档读取失败，已禁止覆盖保存；原始记录保留，请更新页面后重新读取。");
     const db=await this.open(),oldRows=this.rows;
     await new Promise<void>((resolve,reject)=>{
       const tx=db.transaction(['workspace','records'],'readwrite'),workspace=tx.objectStore('workspace'),records=tx.objectStore('records'),state=workspace.get('record-state'),lock=workspace.get('restore-lock'),pending=workspace.get('restore-pending'),editors=options.editorChange||options.editorDrafts||options.newGameDraft?workspace.get('editor-drafts'):undefined;let done=0,reason='',revision=0;
-      const commit=()=>{if(++done!==(editors?4:3))return;try{const meta=state.result,owner=this.restoreOwner;
+      const commit=()=>{if(++done!==(editors?4:3))return;try{const meta=state.result,owner=this.restoreOwner;if(this.readFailed){reason="旧存档读取失败，已禁止覆盖保存";tx.abort();return;}
         if(meta?.format!==recordFormat){reason='存档记录版本不兼容';tx.abort();return;}
         if((this.loaded?meta.revision!==this.revision:meta.initialized)||lock.result?.expires>Date.now()&&lock.result.owner!==owner||pending.result&&!owner){reason='存档已被其他页面修改或正在恢复，已停止覆盖保存；请导出当前草稿并刷新页面。';tx.abort();return;}
         if(options.completeRestore&&(!owner||lock.result?.owner!==owner||lock.result.expires<=Date.now())){reason='恢复锁已失效，原数据未覆盖。';tx.abort();return;}

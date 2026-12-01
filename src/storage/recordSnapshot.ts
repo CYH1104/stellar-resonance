@@ -27,12 +27,19 @@ export function snapshotRows(s:Snapshot):SnapshotRows{
 }
 export function rowValue<T=any>(rows:SnapshotRows,key:string):T{const value=rows.get(key);if(value===undefined)throw Error('存档记录缺失，原始副本已保留');return JSON.parse(value);}
 export function rowsSnapshot(rows:SnapshotRows):Snapshot|undefined{
- if(!rows.has(rowKey('workspace')))return;
+ if(!rows.has(rowKey('workspace'))){if(rows.size)throw Error('存档目录缺失，原始记录已保留，已停止读取和覆盖');return;}
+ const allowed:Record<string,string[]>={workspace:['format','sessions','archive'],session:['value','turns','memories','terminal'],terminal:['value','conversations','rooms','divinations'],conversation:['value','messages'],room:['value','rounds']};
+ for(const [key,text]of rows){const fields=allowed[JSON.parse(key)[0]];if(!fields)continue;const value=JSON.parse(text);if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!fields.includes(k)))throw Error('存档目录存在无法识别的字段，原始记录已保留，已停止读取和覆盖');}
  const root=rowValue(rows,rowKey('workspace'));if(root.format!==recordFormat||!Array.isArray(root.sessions))throw Error('存档记录格式过新或损坏');
  const sessions:Session[]=root.sessions.map((key:string)=>{const item=rowValue(rows,key);const s={...item.value,turns:item.turns.map((id:string)=>rowValue(rows,id)),memories:item.memories.map((id:string)=>rowValue(rows,id))};
   if(item.terminal){const t=rowValue(rows,rowKey('terminal',s.id));s.terminal={...t.value,conversations:t.conversations.map((id:string)=>{const c=rowValue(rows,id);return {...c.value,messages:c.messages.map((id:string)=>rowValue(rows,id))} as TerminalConversation;}),rooms:t.rooms.map((id:string)=>{const r=rowValue(rows,id);return {...r.value,rounds:r.rounds.map((id:string)=>rowValue(rows,id))} as KingRoom;}),...(t.divinations?{divinations:t.divinations.map((id:string)=>rowValue(rows,id))}:{})};}
   return s;
  });
- return {version:1,preferences:rowValue(rows,rowKey('preferences')),sessions,...(root.archive?{archive:root.archive}:{})};
+ const result:Snapshot={version:1,preferences:rowValue(rows,rowKey('preferences')),sessions,...(root.archive?{archive:root.archive}:{})};
+ // Rebuild the identity graph before parsing/migration: orphaned or misbound records
+ // must never disappear simply because a parent index no longer references them.
+ const expected=snapshotRows(result);
+ if(expected.size!==rows.size||[...rows.keys()].some(key=>!expected.has(key)))throw Error('存档目录与记录不一致，原始记录已保留，已停止读取和覆盖');
+ return result;
 }
 export function validateRowKeys(rows:SnapshotRows){for(const key of rows.keys()){const parts=JSON.parse(key);if(!Array.isArray(parts)||!['workspace','preferences','session','turn','memory','terminal','conversation','message','room','round','divination'].includes(parts[0])||parts.some(p=>typeof p!=='string'&&typeof p!=='number'))throw Error('存在无法识别的记录类型，已停止读取');}}

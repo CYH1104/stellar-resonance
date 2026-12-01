@@ -29,3 +29,14 @@ export function terminalChatText(m:Pick<TerminalMessage,'text'|'sticker'|'replyT
  const text=m.sticker?(m.text&&m.text!==label?m.text+'\n'+label:label):m.text;
  return m.replyTo?'[回复 '+m.replyTo.name+'：'+m.replyTo.text+']\n'+text:text;
 }
+
+/** Wire tags keep automatic batches readable by old clients. Only a saved catalogue URL
+ * can become an image; model-supplied URLs never enter the stored sticker field. */
+export function characterStickerMessage(text:string,stickers:TerminalSticker[]=[]):{text:string;sticker?:TerminalSticker}{
+ const match=/\[表情包[：:]([^\]\r\n]{1,60})\]/u.exec(text);
+ if(!match)return {text};
+ const found=stickers.find(s=>s.name===match[1]);if(!found)return {text};
+ const sticker=cleanSticker(found),caption=text.replace(/\[表情包[：:][^\]\r\n]{1,60}\]/gu,'').trim();
+ return {text:caption||'[表情包：'+sticker.name+']',sticker};
+}
+export function characterStickerNames(stickers:TerminalSticker[]=[]){return stickers.map(s=>s.name).filter(name=>!/[\[\]\r\n]/.test(name));}

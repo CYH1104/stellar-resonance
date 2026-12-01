@@ -16,3 +16,12 @@ it('retains successfully inserted groups on partial follow-up and refuses late r
  expect(applyTerminalFollowup(s,0,job.id,raw).status).toBe('failed');expect(s.terminal!.conversations.map(c=>c.messages.length)).toEqual([4,0]);const pending=prepareTerminalFollowup(s,0,ctx)!;expect(pending.repair!.groups.map(g=>g.id)).toEqual(['g2']);
  s.turns[0].variants.push({...s.turns[0].variants[0],id:'other'});s.turns[0].selected=1;const before=JSON.stringify(s.terminal);expect(()=>applyTerminalFollowup(s,0,job.id,raw)).toThrow('分支');expect(JSON.stringify(s.terminal)).toBe(before);
 });
+
+it('follow-up stickers use the saved catalogue and persist through the existing message schema',()=>{
+ const {s,ctx}=fixture(),sticker={name:'问候',url:'https://example.org/hello.gif'};s.terminal!.stickers=[sticker];
+ const job=prepareTerminalFollowup(s,0,ctx)!;
+ const raw={protocolVersion:2 as const,groups:ctx.groups.map(g=>({...g,messages:[{id:'a',text:'你好[表情包：问候]'},...Array.from({length:3},(_,i)=>({id:'a',text:'继续'+i}))],topic:'问候'})),privateMessages:[],friendRequests:[]};
+ applyTerminalFollowup(s,0,job.id,raw);
+ expect(s.terminal!.conversations[0].messages[0]).toMatchObject({sender:'a',text:'你好',sticker,knownBy:['player','a']});
+ expect(parseBackup(backup({version:1,preferences:defaults(),sessions:[s]})).sessions[0].terminal!.conversations[0].messages[0].sticker).toEqual(sticker);
+});

@@ -1,3 +1,4 @@
+import {characterStickerNames} from '../domain/terminalChat';
 import {defaultUserPersonaReferences,userPersonaGenerationContext,mergeUserPersonaDraft,missingUserPersonaFields} from '../domain/userPersonaGeneration';
 import {openingWorldEntries} from '../domain/openingGeneration';
 import {npcRequestProfiles,npcTerminalActors,registerNpcActors,localNpcs} from '../domain/npcWorldbooks';
@@ -328,12 +329,12 @@ export function useWorkspace() {
   };
   async function boot() {
     try {const value=await repository.read();if(value){for(const session of value.sessions)for(const task of session.memoryTasks||[])if(task.status==='running'){task.status='failed';task.error='页面关闭时任务中断，请手动重试。';}for(const session of value.sessions)for(const job of session.terminal?.jobs||[])if(job.status==='running'){job.status='failed';job.error='页面关闭时任务中断，可在终端中重试。';}sessions.value=value.sessions;for(const session of sessions.value)prepareForumLikes(session);Object.assign(preferences,value.preferences);}restoreInterrupted.value=await repository.hasInterruptedRestore();storageReady=true;notice.value=sessions.value.some(s=>s.affinityMigration?.records.length)?'本地存档已载入；旧版超过 100 的好感度已迁移到新范围，原始状态与补丁保留在导出备份的 affinityMigration 记录中，旧记忆待重整':sessions.value.length?'本地存档已载入':'新建一段旅程，数据会保存在本机';authorized.value=preferences.mode==='demo';}
-    catch(e){problem.value=message(e);notice.value='本地存储暂不可用，请勿覆盖旧数据';}
+    catch(e){storageStatus.value='failed';storageError.value=message(e);problem.value='旧存档未能载入，原始数据保留，已禁止覆盖。'+storageError.value;notice.value='旧存档读取失败';}
     finally {
       try{const service=await http.bootstrap();if(service){localService.value=service;for(const session of sessions.value)syncCharacterFacts(session,service.dataset,service.characterFacts);preferences.mode='server';await Promise.resolve();authorized.value=true;notice.value='服务器角色卡已载入 · 请在API 设置连接 AI';}}catch{problem.value='本机资料后台不可用；请使用新版 bat 启动。';}
       try{const drafts=await repository.readEditorDrafts();if(drafts['new-game']){const saved=cleanBackupArchive({version:1,newGameDraft:JSON.parse(drafts['new-game'])}).newGameDraft!;Object.assign(newGameDraft,saved);}}catch(e){problem.value=message(e);}
       try{const saved=await repository.readApiCredentials();apiStorageReady=true;if(saved){rememberApiKeys.value=saved.remember;if(saved.remember){for(const p of preferences.profiles)if(saved.keys[p.id])credentials[p.id]=saved.keys[p.id];await Promise.resolve();if(localService.value)for(const p of preferences.profiles){const previous=saved.confirmed[p.id];if(previous&&previous.apiBaseUrl===apiAddress(p.apiBaseUrl)&&previous.model===p.model&&!apiFieldIssues(p,key(p)).length)await connectProfile(p);}}}}catch(e){rememberApiKeys.value=false;problem.value=message(e);}
-      loading.value=false;if(apiReady.value)notice.value='已恢复本机 API 配置，可以继续游戏。';if(restoreInterrupted.value)problem.value='上次备份恢复中断，请先在云端备份中恢复覆盖前的完整副本。';
+      loading.value=false;if(!storageReady){problem.value='旧存档未能载入，原始数据保留，已禁止覆盖。'+storageError.value;notice.value='请保留当前浏览器数据并检查备份或更新页面。';}else if(apiReady.value)notice.value='已恢复本机 API 配置，可以继续游戏。';if(restoreInterrupted.value)problem.value='上次备份恢复中断，请先在云端备份中恢复覆盖前的完整副本。';
     }
   }
   const inputDraftStatus=ref(''),inputDraftError=ref('');const pendingInputDrafts=new Map<string,string>();
@@ -455,7 +456,7 @@ export function useWorkspace() {
       const characters=npcTerminalActors(preferences.worldbooks||[],state.characters||[],contacts);
       const actorIds=[...new Set(characters.map(a=>a.id).filter(id=>id!=='player'))];
       const stageMode=socialOnly?'story-first':mode;
-      const batch=await http.terminal({task:'main-auto',sessionId:session.id,turnId:turn.id,mode:stageMode,actorIds,input:turn.input.slice(0,2000),persona:copy(session.persona),context:{npcProfiles:npcRequestProfiles(preferences.worldbooks||[],actorIds),state:{characters,player:state.player},mainContext:planned.context,story:terminalStoryExcerpt(stageMode==='story-first'?variant?.text||'':'',16000),allowSocial:planned.plan.social}},p,apiKey,connection.signal) as import('../domain/terminalMain').TerminalMainBatch;
+      const batch=await http.terminal({task:'main-auto',sessionId:session.id,turnId:turn.id,mode:stageMode,actorIds,input:turn.input.slice(0,2000),persona:copy(session.persona),context:{stickerNames:characterStickerNames(session.terminal?.stickers),npcProfiles:npcRequestProfiles(preferences.worldbooks||[],actorIds),state:{characters,player:state.player},mainContext:planned.context,story:terminalStoryExcerpt(stageMode==='story-first'?variant?.text||'':'',16000),allowSocial:planned.plan.social}},p,apiKey,connection.signal) as import('../domain/terminalMain').TerminalMainBatch;
       connection.signal.throwIfAborted();
       if(stale()){abandon();await safePersist();return {ok:false,facts:''};}
       const current=active.value;
