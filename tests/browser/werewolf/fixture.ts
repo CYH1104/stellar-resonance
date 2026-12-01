@@ -12,10 +12,10 @@ HttpGateway.prototype.terminal=async (input:any)=>{
  if(input.task==='werewolf-speak')return {text:'先听听大家怎么说。'} as any;
  return {target:r.choices[0]} as any;
 };
-f.wolf=async(count=8,long=false,role='villager',mode='speech')=>{
+f.wolf=async(count=8,long=false,role='villager',mode='speech',version:1|2=2)=>{
  const seats=Array.from({length:count},(_,i)=>({id:i?'npc-'+i:'player',name:i?'同伴'+i:'裴砚'}));
- const roles=werewolfRoles(count);roles.splice(roles.indexOf(role as any),1);roles.unshift(role as any);
- let g:WerewolfGame={version:2,id:'wolf-ui',at:'2026-12-01T10:00:00Z',storyDate:'星历578',anchor:terminalAnchor(f.w.active),seats,roles,actions:[]};
+ const roles:WerewolfGame['roles']=version===1?['wolf','wolf','villager','villager','seer','witch']:werewolfRoles(count);roles.splice(roles.indexOf(role as any),1);roles.unshift(role as any);
+ let g:WerewolfGame={version,id:'wolf-ui',at:'2026-12-01T10:00:00Z',storyDate:'星历578',anchor:terminalAnchor(f.w.active),seats,roles,actions:[]};
  if(mode==='night'&&['witch','wolf'].includes(role)){
   const target=seats.find((p,i)=>p.id!=='player'&&roles[i]==='villager')!.id,wolves=seats.filter((_,i)=>isWolf(roles[i]));
   g=actWerewolf(g,[{type:'council',opinions:wolves.filter(p=>p.id!=='player').map(p=>({id:p.id,target,reason:'依照公开发言判断。'.repeat(20)})),...(role!=='wolf'?{target}:{})}]);

@@ -4,7 +4,7 @@ import {visibleGameLobbies} from '../domain/gameLobby';
 import {computed,reactive,ref,watch,nextTick} from 'vue';
 import type {ViewModel} from '../app/useWorkspace';
 import {useWerewolf} from '../app/useWerewolf';
-import {wolfRoleNames,werewolfRulesFor} from '../domain/werewolf';
+import {wolfRoleNames,werewolfRulesFor,werewolfRoles,isWolf} from '../domain/werewolf';
 import {wolfRoleDescription,wolfSpokenText} from '../domain/werewolfPresentation';
 import TerminalActorAvatar from './TerminalActorAvatar.vue';
 const props=withDefaults(defineProps<{w:ViewModel;active?:boolean}>(),{active:true});
@@ -23,6 +23,13 @@ watch(()=>u.gameId,closeInfo);
 watch([()=>u.gameId,()=>u.view?.inspections?.length],([id,n],[oldId,old])=>{if(props.active&&id===oldId&&n!==undefined&&old!==undefined&&n>old){showRules.value=false;showRole.value=true;}});
 watch(()=>u.view?.publicLog.length,async()=>{await nextTick();if(feed.value)feed.value.scrollTop=feed.value.scrollHeight;});
 const phase=computed(()=>({night:'夜间行动',speech:'依次发言',lastwords:'遗言',vote:'独立投票',shot:'开枪结算',complete:'本局结束'}[u.view?.phase||'night']));
+// Public starting composition stays visible without exposing surviving wolves.
+const wolfLineup=computed(()=>{
+ if(!u.view)return '';
+ const roles=werewolfRoles(u.view.gameVersion===2?u.view.players.length:6);
+ const wolves=roles.filter(isWolf).length,kings=roles.filter(role=>role==='wolfKing').length;
+ return u.view.players.length+'人局 · 开局'+wolves+'只狼'+(kings?'（含'+kings+'狼王）':'');
+});
 const name=(id:string)=>u.view?.players.find(p=>p.id===id)?.name||id;
 const canSave=computed(()=>u.view?.medicine?.antidote&&u.view.victim&&((u.view.gameVersion!==2&&u.view.day===1)||u.view.victim!=='player'));
 const targetHint=computed(()=>({knife:'选择今晚的最终刀口（可自刀或刀队友）',inspect:'选择一位存活玩家查验',vote:'选择投票对象',guard:'选择今晚保护的人（不可连续守同一人），也可空守',shoot:'选择开枪带走的人，也可放弃开枪',medicine:'如需用毒，选择一位存活玩家',speak:'', '':''}[u.humanAction]||''));
@@ -39,7 +46,7 @@ defineExpose({handleBack:back,open:(id:string)=>u.open(id)});
   <h3 v-if="u.games.length">对局记录</h3><button v-for="g in [...u.games].reverse()" :key="g.id" type="button" class="wolf-history" :disabled="u.working" @click="u.open(g.id)">{{new Date(g.at).toLocaleString('zh-CN')}} · 继续 / 回看 ›</button>
  </div>
  <template v-else>
-  <header class="wolf-status"><div><span class="wolf-kicker">MOONLIGHT</span><strong>第 {{u.view.day}} {{u.view.phase==='night'?'夜':'天'}} · {{phase}}</strong></div><span v-if="u.spectating" class="wolf-muted">观战位 · 身份保密</span><button v-else type="button" :aria-expanded="showRole" @click="showRole=!showRole">{{showRole?'收起身份':'我的身份'}}</button></header>
+  <header class="wolf-status"><div><span class="wolf-lineup" aria-label="开局阵容">{{wolfLineup}}</span><strong>第 {{u.view.day}} {{u.view.phase==='night'?'夜':'天'}} · {{phase}}</strong></div><span v-if="u.spectating" class="wolf-muted">观战位 · 身份保密</span><button v-else type="button" :aria-expanded="showRole" @click="showRole=!showRole">{{showRole?'收起身份':'我的身份'}}</button></header>
 
   <div class="wolf-table">
    <aside v-for="side in [0,1]" :key="side" class="wolf-seats" :class="side?'wolf-right':'wolf-left'" :aria-label="side?'右侧座位':'左侧座位'">
@@ -76,6 +83,7 @@ defineExpose({handleBack:back,open:(id:string)=>u.open(id)});
 #academy-workspace .wolf-room{display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0;overflow-y:auto;flex:1;color:#e5eaf4;line-height:1.55}
 #academy-workspace .pt-screen.pt-werewolf-screen{display:flex;flex-direction:column;padding:10px 8px;overflow:hidden}
 #academy-workspace .wolf-kicker{font-size:10px;letter-spacing:3px;color:#cbb6ef;display:block}
+#academy-workspace .wolf-lineup{display:block;font-size:11px;line-height:1.4;color:#d5c1ef}
 #academy-workspace .wolf-lobby h2{margin:6px 0;font-size:30px}#academy-workspace .wolf-muted{color:#9aaac5;font-size:12px}
 #academy-workspace .wolf-rule-chips{display:flex;gap:6px;flex-wrap:wrap}#academy-workspace .wolf-rule-chips span{padding:5px 8px;border:1px solid #544a6a;border-radius:7px;background:#21223b;font-size:12px}
 #academy-workspace .wolf-friends{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:14px}#academy-workspace .wolf-friends button{display:flex;align-items:center;gap:6px;min-width:0;padding:6px!important}#academy-workspace .wolf-friends button[aria-pressed=true]{border-color:#cbb6ef!important;background:#3d3456!important}#academy-workspace .wolf-friends .pt-avatar{width:32px;height:32px;flex:none}#academy-workspace .wolf-friends button>span:not(.pt-avatar){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#academy-workspace .wolf-friends b{margin-left:auto}
@@ -101,7 +109,6 @@ defineExpose({handleBack:back,open:(id:string)=>u.open(id)});
 @media(max-height:650px){
  #academy-workspace .wolf-playing{gap:4px}
  #academy-workspace .pt-screen.pt-werewolf-screen{padding:4px 6px}
- #academy-workspace .wolf-room .wolf-status .wolf-kicker{display:none}
  #academy-workspace .wolf-room .wolf-controls{padding-top:3px}
  #academy-workspace .wolf-room .wolf-controls textarea{height:46px;min-height:46px;margin:2px 0!important;padding:4px 7px!important}
  #academy-workspace .wolf-room .wolf-controls select{margin:2px 0!important;padding:4px 7px!important}
