@@ -11,7 +11,7 @@ export function expandedGame(n=12){
  const game=createWerewolf(Array.from({length:n},(_,i)=>({id:i?'p'+i:'player',name:'座位'+i})),terminalAnchor(session),'星历578');
  // Keep fixed seats in rule scenarios; random seating is tested separately.
  const fixed=game;fixed.seats.sort((a,b)=>(a.id==='player'?-1:b.id==='player'?1:Number(a.id.slice(1))-Number(b.id.slice(1))));
- game.version=2;const roles=werewolfRoles(n,2);roles.splice(roles.indexOf('villager'),1);game.roles=['villager',...roles];return game;
+ game.version=2;delete game.board;const roles=werewolfRoles(n,2);roles.splice(roles.indexOf('villager'),1);game.roles=['villager',...roles];return game;
 }
 const who=(g:WerewolfGame,r:WolfRole)=>g.seats[g.roles.indexOf(r)].id;
 function night(g:WerewolfGame,target:string,guard:string|null=null,save=false,poison:string|null=null){

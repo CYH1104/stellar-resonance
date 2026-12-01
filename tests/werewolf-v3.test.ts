@@ -20,7 +20,7 @@ const table:[number,number,number,number,string,boolean,WolfRole[]][]=[
 ];
 describe('reference-table configuration and host briefing',()=>{
  it.each(table)('%i players uses the confirmed deck and announces the actual win condition',(n,w,g,v,victory,selfSave,gods)=>{
-  const c=wolfSetup(n),room=scenario(n),created=createWerewolf(room.seats,room.anchor,room.storyDate),opening=werewolfOpening(n);
+  const c=wolfSetup(n),room=scenario(n),created=n<12?createWerewolf(room.seats,room.anchor,room.storyDate):room,opening=werewolfOpening(n);
   expect(created.version).toBe(3);validateWerewolf(created);expect(c.wolves).toBe(w);expect(c.gods).toEqual(gods);expect(c.gods).toHaveLength(g);expect(c.villagers).toBe(v);expect(c.victory).toBe(victory);expect(c.sheriff).toBe(n>=9);
   expect(opening).toContain(`${w}狼、${g}神、${v}民`);for(const god of gods)expect(opening).toContain(wolfRoleNames[god]);
   expect(opening).toContain('好人胜利：淘汰全部狼人');expect(opening).toContain(victory==='side'?'狼人胜利：屠边':'狼人胜利：屠城');expect(opening).toContain(n>=9?'本局有警长':'本局无警长');

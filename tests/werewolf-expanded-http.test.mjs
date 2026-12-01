@@ -8,7 +8,7 @@ import {terminalPlan,parseTerminalResult} from '../server/personal-terminal.mjs'
 const anchor={key:'opening:test',turnId:'',variantId:'',path:['test']};
 function game(n=12){const g=createWerewolf(Array.from({length:n},(_,i)=>({id:i?'p'+i:'player',name:'座位'+i})),anchor,'今天');// Keep fixed seats in rule scenarios; random seating is tested separately.
  const fixed=g;fixed.seats.sort((a,b)=>(a.id==='player'?-1:b.id==='player'?1:Number(a.id.slice(1))-Number(b.id.slice(1))));
- g.version=2;const roles=werewolfRoles(n,2);roles.splice(roles.indexOf('villager'),1);g.roles=['villager',...roles];return g;}
+ g.version=2;delete g.board;const roles=werewolfRoles(n,2);roles.splice(roles.indexOf('villager'),1);g.roles=['villager',...roles];return g;}
 const who=(g,role)=>g.seats[g.roles.indexOf(role)].id;
 const wire=(g,task,actor)=>{const r=wolfRequest(g,task,actor);return {task,actorIds:r.actorIds,context:{werewolf:r,traits:r.actorIds.map(id=>({id,personality:'合成性格'}))}};};
 test('HTTP accepts guard, hunter, wolf king and more than six seats using one private model call per action',async()=>{

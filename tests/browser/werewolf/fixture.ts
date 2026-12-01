@@ -68,3 +68,22 @@ f.wolfRecap=async()=>{
  f.w.active.terminal.werewolfGames=[g];f.w.state.characters=g.seats.filter(p=>p.id!=='player').map(p=>({...p,present:true}));
  f.find('PersonalTerminal').setupState.openWerewolf();await nextTick();f.find('WerewolfRoom').exposed.open(g.id);await nextTick();
 };
+
+import {setupV4,gameV4,nightV4,daytimeV4,whoV4,finishV4} from '../../helpers/werewolfV4Scenario';
+const priorTerminal=HttpGateway.prototype.terminal;
+HttpGateway.prototype.terminal=async(...args:Parameters<HttpGateway['terminal']>)=>{
+ const input=args[0] as any;
+ const r=input.context.werewolf;
+ if(input.task==='werewolf-board'){f.calls.push(input);return {role:r.choices[0]} as any;}
+ if(input.task==='werewolf-hunt'){f.calls.push(input);return {target:r.choices.find((id:string)=>id!=='player')||r.choices[0],reason:'先听听大家的发言。'} as any;}
+ if(input.task==='werewolf-special'){f.calls.push(input);return (['magic','link'].includes(r.view.special.pending)?{targets:r.choices.slice(0,2)}:{target:r.choices[0]}) as any;}
+ if(input.task==='werewolf-duel'){f.calls.push(input);return {target:null} as any;}
+ return priorTerminal(...args);
+};
+f.wolfV4=async(mode='setup',n=14)=>{
+ let g=mode==='setup'?setupV4(n):gameV4(mode==='cupid'?16:n,mode==='knight'?'knight':mode==='dreamer'?'dreamer':mode==='cupid'?'cupid':'magician','wolfBeauty','guard',mode==='knight'?'knight':mode==='dreamer'?'dreamer':mode==='cupid'?'cupid':'magician');
+ if(mode==='knight'){g=nightV4(g,whoV4(g,'wolf'),{charm:whoV4(g,'seer')});while(replayWerewolf(g).phase==='lastwords'){const s=replayWerewolf(g);g=actWerewolf(g,[{type:'speak',actor:s.order[s.index],text:'我还想再听听。'.repeat(150)}]);}}
+ if(mode==='complete')g=finishV4(gameV4(16));g.anchor=terminalAnchor(f.w.active);
+ f.w.active.terminal.werewolfGames=[g];f.w.state.characters=g.seats.filter(p=>p.id!=='player').map(p=>({...p,present:true}));f.calls=[];
+ f.find('PersonalTerminal').setupState.openWerewolf();await nextTick();f.find('WerewolfRoom').exposed.open(g.id);await nextTick();
+};
