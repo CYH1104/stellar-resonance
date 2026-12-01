@@ -3,7 +3,7 @@ export interface GameFriendCandidate {id:string;basis:'profile'|'memory'|'infere
 export interface GameHostDecision {accepted:boolean;reply:string;friendEstimate:number;candidates:GameFriendCandidate[];selectedIds:string[]}
 export interface GameGuestDecision {id:string;accepted:boolean;reply:string}
 export interface GameRecruitment {source:'player'|'story';input:string;mode:'joined'|'spectating'|'either';host?:GameHostDecision;guests:GameGuestDecision[]}
-export const gameSeatCount=(kind:StoryGameKind)=>kind==='landlord'?3:kind==='mahjong'?4:kind==='werewolf'?6:3;
+export const gameSeatCount=(kind:StoryGameKind)=>kind==='drawing'?2:kind==='landlord'?3:kind==='mahjong'?4:kind==='werewolf'?6:3;
 export const requiredGameNpcs=(kind:StoryGameKind,mode:GameRecruitment['mode'])=>gameSeatCount(kind)-(mode==='joined'?1:0);
 const object=(v:unknown):v is Record<string,any>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const text=(v:unknown,n:number)=>typeof v==='string'&&!!v.trim()&&v.length<=n;

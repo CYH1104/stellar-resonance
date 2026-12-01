@@ -1,3 +1,4 @@
+import {releaseSessionDrawingDrafts} from './drawingDrafts';
 import {characterStickerNames} from '../domain/terminalChat';
 import {defaultUserPersonaReferences,userPersonaGenerationContext,mergeUserPersonaDraft,missingUserPersonaFields} from '../domain/userPersonaGeneration';
 import {openingWorldEntries} from '../domain/openingGeneration';
@@ -376,7 +377,7 @@ export function useWorkspace() {
     // Share the write queue; later autosaves wait until the in-memory removal is committed.
     const write=writes.catch(()=>{}).then(()=>repository.write(value));writes=write;
     deletionTask=(async()=>{
-      try{await write;inputDrafts.delete(id);sessions.value=sessions.value.filter(s=>s.id!==id);if(pendingSessionId.value===id)pendingSessionId.value='';if(sessionId.value===id){sessionId.value='';input.value='';panel.value='saves';}lastSaved.value=now();notice.value=`已删除存档《${target.name}》`;return true;}
+      try{await write;releaseSessionDrawingDrafts(id);inputDrafts.delete(id);sessions.value=sessions.value.filter(s=>s.id!==id);if(pendingSessionId.value===id)pendingSessionId.value='';if(sessionId.value===id){sessionId.value='';input.value='';panel.value='saves';}lastSaved.value=now();notice.value=`已删除存档《${target.name}》`;return true;}
       catch(e){problem.value=`删除失败，存档仍保留：${message(e)}`;notice.value='存档未删除，请重试';return false;}
       finally{busy.value=false;deletingSessionId.value='';deletionTask=undefined;}
     })();return deletionTask;

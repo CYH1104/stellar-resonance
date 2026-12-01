@@ -8,6 +8,7 @@ import type {ViewModel} from './useWorkspace';
 import {emptyTerminal,terminalId,validateTerminal,type PersonalTerminal} from '../domain/personalTerminal';
 import {visibleStoryGameInvites,storyGameNames,storyGameSeats,type StoryGameInvite} from '../domain/storyGameInvites';
 import {createHostedPartyRoom} from '../domain/partyGames';
+import {createDrawingGame} from '../domain/drawingGame';
 import {createWerewolf} from '../domain/werewolf';
 import {terminalStoryClock} from '../domain/storyScene';
 import {terminalAnchor,terminalAnchorActive} from '../domain/terminalLedger';
@@ -77,7 +78,7 @@ export function useStoryGameInvites(w:ViewModel,options:{automatic?:boolean}={})
    if(mode!=='declined'){
     const seats=storyGameSeats(i,mode),anchor=terminalAnchor(session);
     if(seats.some(id=>id!=='player'&&!actors.value.some(a=>a.id===id)))throw Error('邀请中的角色已不在当前存档。');
-    if(i.kind==='werewolf'){
+    if(i.kind==='drawing'){const games=next.drawingGames||=[];if(games.length>=100)throw Error('你画我猜记录已满。');const g=createDrawingGame(seats.map(id=>({id,name:name(id)})),anchor);g.invitationId=i.id;games.push(g);i.targetId=g.id;}else if(i.kind==='werewolf'){
      const games=next.werewolfGames||=[];if(games.length>=1000)throw Error('对局记录已满，请先备份。');
      const clock=terminalStoryClock(w.state,session.opening),g=createWerewolf(seats.map(id=>({id,name:name(id)})),anchor,[clock.label,clock.time].join(' '),{hostId:i.hostId,invitationId:i.id});games.push(g);i.targetId=g.id;
     }else{

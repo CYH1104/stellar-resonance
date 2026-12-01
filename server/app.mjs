@@ -201,7 +201,7 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
         }
         if(path==='/api/personal-terminal'){
           if(!terminalEnabled)throw modelError(403,'TERMINAL_DISABLED');
-          const plan=terminalPlan(source,data,privateBooks),selected=await connection(current,data),privateCards=plan.task.startsWith('werewolf-')||plan.task.startsWith('game-friends-')||['party-eleven','party-eleven-talk','party-eleven-batch','party-liar-turn','party-liar-reply','party-landlord-style','party-mahjong-style','party-settlement'].includes(plan.task);
+          const plan=terminalPlan(source,data,privateBooks),selected=await connection(current,data),privateCards=plan.task.startsWith('drawing-')||plan.task.startsWith('werewolf-')||plan.task.startsWith('game-friends-')||['party-eleven','party-eleven-talk','party-eleven-batch','party-liar-turn','party-liar-reply','party-landlord-style','party-mahjong-style','party-settlement'].includes(plan.task);
           const controller=new AbortController();response.on('close',()=>controller.abort());
           const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]);
           const clipRaw=(value,limit=48000)=>{if(typeof value!=='string')return '';if(value.length<=limit)return value;const marker=`\n…[已截断，原长度 ${value.length} 字符]`;return value.slice(0,Math.max(0,limit-marker.length))+marker;};
@@ -210,14 +210,14 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
           let content='',corrected='';
           const isAfterparty=plan.task==='afterparty',taskMaxTokens=isAfterparty?4000:6000,taskContentCap=isAfterparty?24000:48000;
           try{
-          const upstream=await openCompletion({connection:selected,profile:{...data.profile,maxTokens:taskMaxTokens},key:data.key,messages:plan.messages,signal,fetchImpl});
+          const upstream=await openCompletion({connection:selected,profile:{...data.profile,maxTokens:taskMaxTokens},key:data.key,messages:plan.messages,vision:plan.vision===true,signal,fetchImpl});
           for await(const chunk of completionChunks(upstream,{signal})){content+=chunk;if(content.length>taskContentCap)throw modelError(502,'INVALID_TERMINAL_RESULT');}
           signal.throwIfAborted();let result;
           try{result=parseTerminalResult(content,plan);}
           catch(error){
             if(!error?.retryable||signal.aborted)throw error;
             const correction=[...plan.messages,{role:'assistant',content:content.slice(0,16000)},{role:'user',content:`上一次回复未通过格式检查（${error.reason}）。仍使用同一组已锁定目标，不得改选、重新抽签或泄露任何姓名/编号映射；请严格只输出系统要求的 JSON。`}];
-            const retryUpstream=await openCompletion({connection:selected,profile:{...data.profile,maxTokens:taskMaxTokens},key:data.key,messages:correction,signal,fetchImpl});
+            const retryUpstream=await openCompletion({connection:selected,profile:{...data.profile,maxTokens:taskMaxTokens},key:data.key,messages:correction,vision:plan.vision===true,signal,fetchImpl});
             for await(const chunk of completionChunks(retryUpstream,{signal})){corrected+=chunk;if(corrected.length>taskContentCap)throw modelError(502,'INVALID_TERMINAL_RESULT');}
             signal.throwIfAborted();
             try{result=parseTerminalResult(corrected,plan);}catch(next){next.raw=combinedRaw(content,corrected);throw next;}

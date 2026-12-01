@@ -20,7 +20,7 @@ export function gameRecruitmentPlan(card,data){
  // Own acting references only. No other actor's biography, thoughts, private chats or game state.
  const self={...roster.get(actorId),profile:actor?[actor.intro,actor.description,actor.str,actor.personality,actor.background].filter(v=>typeof v==='string').join('\n').slice(0,8000):local?.identity||'',relationship:local?.relationship||''};
  let maxGuests=requiredGameNpcs(r.kind,r.mode)-1;
- if(r.room!==undefined){keys(r.room,['memberIds','openSeats','wantedId']);const capacity=['truth','liar','eleven'].includes(r.kind)?8:r.kind==='werewolf'?16:r.kind==='mahjong'?4:3;const room=r.room;
+ if(r.room!==undefined){keys(r.room,['memberIds','openSeats','wantedId']);const capacity=['truth','liar','eleven'].includes(r.kind)?8:r.kind==='werewolf'?16:['mahjong','drawing'].includes(r.kind)?4:3;const room=r.room;
   if(r.mode!=='joined'||!Array.isArray(room.memberIds)||room.memberIds[0]!=='player'||new Set(room.memberIds).size!==room.memberIds.length||room.memberIds.some(id=>id!=='player'&&!roster.has(id))||!Number.isInteger(room.openSeats)||room.openSeats<1||room.openSeats>capacity-room.memberIds.length||room.wantedId!==undefined&&(!hostTask||!roster.has(room.wantedId)||room.memberIds.includes(room.wantedId)||room.wantedId===r.hostId)||!hostTask&&room.memberIds.includes(actorId))fail();maxGuests=room.openSeats;
  }
  const roomHint=r.room?'这已经是一个真实存在的等候房间。玩家只是拜托你帮忙联系朋友，不是在要求你发起另一场游戏。你自己不会因此自动入座。已入座的人不能再邀请。若指定wantedId，只判断你是否认识这个人、是否愿意代邀，不得换成别人；不认识可以拒绝。':'';

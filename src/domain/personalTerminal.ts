@@ -1,6 +1,7 @@
 import {cleanSticker,cleanStickers,validateQuote,type TerminalSticker,type TerminalQuote} from './terminalChat.ts';
 import {validateGameLobbies,type GameLobby} from './gameLobby.ts';
 import {validateStoryGameInvites,type StoryGameInvite} from './storyGameInvites.ts';
+import {validateDrawingGames,type DrawingGame} from './drawingGame.ts';
 import {validateWerewolfGames,type WerewolfGame} from './werewolf.ts';
 import {validatePartyRooms,type PartyRoom} from './partyGames.ts';
 import {validateGameDialogue,type GameDialogue} from './gameDialogue.ts';
@@ -79,7 +80,7 @@ export const visibleTextLength=(text:string)=>text.replace(/\s+/gu,'').length;
 export interface KingInteraction {id:string;kind:'chat'|'complete'|'refuse';text:string;replies:KingReply[];dialogue?:GameDialogue;status:'pending'|'ready'|'stopped';anchor?:TerminalAnchor}
 export interface KingRound {interactions?:KingInteraction[];dialogue?:GameDialogue;number:number;king:string;numbers:Record<string,number>;command:string;targets:number[];replies:KingReply[];phase:'command'|'respond'|'complete';betrayal?:boolean;anchor?:TerminalAnchor;archived?:boolean}
 export interface KingRoom {inviteReplies?:Record<string,string>;inviteNotes?:Record<string,string>;endedAt?:string;drunk?:Record<string,number>;drunkFrom?:number;penaltyEvents?:string[];afterparty?:KingAfterparty;endReason?:'drunk'|'manual'|'round-limit';endTriggers?:string[];id:string;name:string;style:string;members:string[];invitations:Record<string,'accepted'|'declined'|'pending'>;rounds:KingRound[]}
-export interface PersonalTerminal {stickers?:TerminalSticker[];gameLobbies?:GameLobby[];gameInvitations?:StoryGameInvite[];werewolfGames?:WerewolfGame[];partyRooms?:PartyRoom[];groupInvitations?:TerminalGroupInvitation[];version:1;contacts?:ActorState[];avatar:string;bio?:string;avatarView?:{scale:number;x:number;y:number};ownCode?:string;memories?:TerminalRoundMemory[];jobs?:TerminalJob[];groupsReady?:boolean;scheduleKey?:string;scheduleOrigin?:TerminalOrigin;discoveredCodes?:{id:string;code:string}[];tolerances?:Record<string,number>;friends:TerminalFriend[];conversations:TerminalConversation[];courses:TerminalCourse[];scheduleDate:string;rooms:KingRoom[];divinations?:TerminalDivination[]}
+export interface PersonalTerminal {drawingGames?:DrawingGame[];stickers?:TerminalSticker[];gameLobbies?:GameLobby[];gameInvitations?:StoryGameInvite[];werewolfGames?:WerewolfGame[];partyRooms?:PartyRoom[];groupInvitations?:TerminalGroupInvitation[];version:1;contacts?:ActorState[];avatar:string;bio?:string;avatarView?:{scale:number;x:number;y:number};ownCode?:string;memories?:TerminalRoundMemory[];jobs?:TerminalJob[];groupsReady?:boolean;scheduleKey?:string;scheduleOrigin?:TerminalOrigin;discoveredCodes?:{id:string;code:string}[];tolerances?:Record<string,number>;friends:TerminalFriend[];conversations:TerminalConversation[];courses:TerminalCourse[];scheduleDate:string;rooms:KingRoom[];divinations?:TerminalDivination[]}
 export const terminalId=()=>crypto.randomUUID();
 export const emptyTerminal=():PersonalTerminal=>({version:1,avatar:'',bio:'',memories:[],jobs:[],friends:[],conversations:[],courses:[],scheduleDate:'',rooms:[]});
 export function acceptedIds(t:PersonalTerminal){return t.friends.filter(f=>f.status==='accepted').map(f=>f.id);}
@@ -128,6 +129,7 @@ export function validateTerminal(value:PersonalTerminal){
  if(value.stickers!==undefined)cleanStickers(value.stickers);
  if(value.gameLobbies!==undefined)validateGameLobbies(value.gameLobbies);
  if(value.gameInvitations!==undefined)validateStoryGameInvites(value.gameInvitations);
+ if(value.drawingGames!==undefined)validateDrawingGames(value.drawingGames);
  if(value.werewolfGames!==undefined)validateWerewolfGames(value.werewolfGames);
  validateGroupInvitations(value);
  if(value.partyRooms!==undefined)validatePartyRooms(value.partyRooms);
@@ -141,6 +143,7 @@ export function validateTerminal(value:PersonalTerminal){
  // Origins are opaque bindings to the turn that produced an artifact: id plus a short input
  // hash. Unknown keys are rejected so old readers never receive a structure they cannot judge.
  const origin=(o:TerminalOrigin|undefined)=>{if(o===undefined)return;if(!o||typeof o!=='object'||Array.isArray(o)||Object.keys(o).some(k=>k!=='turnId'&&k!=='input')||!str(o.turnId,128)||typeof o.input!=='string'||!/^[0-9a-f]{1,16}$/.test(o.input))throw Error('终端来源绑定不正确');};
+ for(const game of value.drawingGames||[])anchor(game.anchor);
  if(value.scheduleOrigin!==undefined)origin(value.scheduleOrigin);
  if(value.jobs!==undefined){if(!Array.isArray(value.jobs))throw Error('终端任务不正确');for(const j of value.jobs){anchor(j.anchor);if(j.repair!==undefined)validateFollowupPlan(j.repair);if(!str(j.id,1000)||!['groups','messages','schedule'].includes(j.kind)||!['running','ready','failed'].includes(j.status)||j.target!==undefined&&!str(j.target,128)||j.error!==undefined&&!str(j.error,2000))throw Error('终端任务不正确');if(j.turnId!==undefined&&!str(j.turnId,128)||j.variantId!==undefined&&!str(j.variantId,128)||j.mode!==undefined&&!['story-first','terminal-first','social-review'].includes(j.mode)||j.facts!==undefined&&!str(j.facts,6000))throw Error('终端任务绑定不正确');}}
  if(value.memories!==undefined){if(!Array.isArray(value.memories))throw Error('小手机记忆不正确');const keys=new Set();for(const b of value.memories){anchor(b.anchor);if(keys.has(b.anchor.key)||!Array.isArray(b.chats)||!Array.isArray(b.games))throw Error('小手机记忆重复或格式不正确');keys.add(b.anchor.key);for(const c of b.chats){origin(c.origin);if(!str(c.id,160)||c.conversationId!==undefined&&!str(c.conversationId,128)||!str(c.name,60)||c.summary!==undefined&&!str(c.summary,4000)||typeof c.group!=='boolean'||![c.speakers,c.topics,c.changes].every(a=>Array.isArray(a)&&a.every(s=>str(s,4000)))||c.knownBy!==undefined&&(!Array.isArray(c.knownBy)||c.knownBy.length>50||new Set(c.knownBy).size!==c.knownBy.length||c.knownBy.some(id=>!str(id,128))))throw Error('聊天摘要不正确');}for(const g of b.games){origin(g.origin);if(!str(g.id,128)||!str(g.name,60)||!Number.isInteger(g.round)||g.round<1||!str(g.king,128)||!str(g.command,1000)||!str(g.penalties,20000)||g.interactions!==undefined&&!str(g.interactions,6000000)||typeof g.complete!=='boolean'||g.endedAt!==undefined&&!validEndedAt(g.endedAt)||g.afterparty!==undefined&&!str(g.afterparty,4000)||g.knownBy!==undefined&&(!Array.isArray(g.knownBy)||g.knownBy.length>8||new Set(g.knownBy).size!==g.knownBy.length||g.knownBy.some(id=>!str(id,128))))throw Error('游戏摘要不正确');}}}

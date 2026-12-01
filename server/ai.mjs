@@ -5,7 +5,7 @@ import {buildNpcPersonaMessages} from './npc-persona.mjs';
 import {rememberCompletionErrorContext,upstreamErrorDetail} from './upstream-error-detail.mjs';
 import {outputParsingTags} from '../src/domain/outputParsing.ts';
 import {cleanSceneSnapshot} from '../src/domain/storyScene.ts';
-import {completionRejectionDetails,textCompletionMessages,completionRequestShape,completionHttpCode,classifyCompletionRejection} from './completion-errors.mjs';
+import {completionRejectionDetails,textCompletionMessages,visionCompletionMessages,completionRequestShape,completionHttpCode,classifyCompletionRejection} from './completion-errors.mjs';
 import {isTerminalCodePath,validTerminalCode} from '../src/domain/terminalCodeVariables.ts';
 import {cleanTerminalBatch} from '../src/domain/terminalMain.ts';
 import {playerIdentityContext} from './player-identity.mjs';
@@ -498,16 +498,16 @@ export async function* completionChunks(response,{reasoningFilter=new ReasoningF
   }finally{signal?.removeEventListener('abort',abort);await reader.cancel().catch(()=>{});reader.releaseLock();}
 }
 
-export async function openCompletion({connection,key,profile,messages,signal,fetchImpl=fetch}){
+export async function openCompletion({connection,key,profile,messages,signal,fetchImpl=fetch,vision=false}){
   if(!text(key,8192,true))throw modelError(400,'MODEL_KEY_REQUIRED');
   if(!profile||!text(profile.model,150,true)||!Number.isFinite(profile.temperature)||profile.temperature<0||profile.temperature>2||!Number.isInteger(profile.maxTokens)||profile.maxTokens<1||profile.maxTokens>32000)throw modelError(400,'INVALID_MODEL_PROFILE');
   const sampling={};for(const [key,target,min,max] of [['topP','top_p',0,1],['frequencyPenalty','frequency_penalty',-2,2],['presencePenalty','presence_penalty',-2,2]])if(profile[key]!==undefined){if(!Number.isFinite(profile[key])||profile[key]<min||profile[key]>max)throw modelError(400,'INVALID_MODEL_PROFILE');sampling[target]=profile[key];}
   let response;
-  const textMessages=textCompletionMessages(messages);
+  const textMessages=vision?visionCompletionMessages(messages):textCompletionMessages(messages);
   const body={model:profile.model,messages:textMessages,temperature:profile.temperature,max_tokens:profile.maxTokens,...sampling,stream:true};
   try{response=await fetchImpl(connection.url,{method:'POST',redirect:'error',signal,headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`},body:JSON.stringify(body)});}
   catch(error){if(signal.reason?.name==='TimeoutError')throw modelError(504,'MODEL_TIMEOUT');if(signal.aborted)throw error;throw modelError(502,'MODEL_UNREACHABLE');}
-  const errorContext={secrets:[key],requestTexts:textMessages.map(message=>message.content)};rememberCompletionErrorContext(response,errorContext);
+  const errorContext={secrets:[key],requestTexts:textMessages.flatMap(message=>typeof message.content==='string'?[message.content]:message.content.map(p=>p.type==='text'?p.text:p.image_url.url))};rememberCompletionErrorContext(response,errorContext);
   if(!response.ok){const details=await completionRejectionDetails(response,errorContext);throw Object.assign(modelError(502,completionHttpCode(response.status)),{upstreamStatus:response.status,...([400,422].includes(response.status)||response.status>=500?{requestShape:completionRequestShape(body)}:{}),...details});}
   return response;
 }

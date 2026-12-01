@@ -122,7 +122,7 @@ export function terminalRecruitmentFacts(s:Session,before=s.turns.length,audienc
  }
  for(const i of visibleStoryGameInvites(s).slice().reverse()){
   const r=i.recruitment;if(!r||!visible.anchor(i.anchor)||!visible.origin(i.origin))continue;
-  const host=name(i.hostId),kind={landlord:'斗地主',mahjong:'日麻',werewolf:'狼人杀',eleven:'十点半',liar:'大话骰',truth:'真心话大冒险'}[i.kind];
+  const host=name(i.hostId),kind={drawing:'你画我猜',landlord:'斗地主',mahjong:'日麻',werewolf:'狼人杀',eleven:'十点半',liar:'大话骰',truth:'真心话大冒险'}[i.kind];
   add((r.source==='player'?'玩家请求'+host+'邀请他自己的好友玩'+kind+'：'+r.input:host+'提出组局玩'+kind)+'；'+(r.host?(r.host.accepted?'发起者同意协助':'发起者拒绝')+'：'+r.host.reply:'尚未得到发起者答复')+'。这只是邀约协商，不是已玩过游戏的结果，也不确认任何推测的好友关系。',['player',i.hostId]);
   for(const g of r.guests)add(name(g.id)+(g.accepted?'接受':'拒绝')+'了'+host+'的'+kind+'邀请：'+g.reply+'。只确认本次邀约答复，是否实际参赛及胜负以对局记录为准。',['player',i.hostId,g.id]);
   if(out.length>=8)break;

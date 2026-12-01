@@ -4,7 +4,7 @@ export function rememberCompletionErrorContext(response,context){contexts.set(re
 function numericStatus(value){const n=typeof value==='number'||typeof value==='string'&&/^\d{3}$/.test(value.trim())?Number(value):NaN;return Number.isInteger(n)&&n>=400&&n<=599?n:undefined;}
 /** Provider error messages are data, not an entire response/request dump. Credentials and known request echoes are removed. */
 export function redactProviderMessage(message,{secrets=[],requestTexts=[]}={}){
- if(typeof message!=='string')return undefined;let text=stripReasoning(message).replace(/\u0000/g,'');
+ if(typeof message!=='string')return undefined;let text=stripReasoning(message).replace(/\u0000/g,'').replace(/data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]*/gi,'[已隐藏图片内容]');
  for(const secret of [...secrets].filter(v=>typeof v==='string'&&v).sort((a,b)=>b.length-a.length))text=text.split(secret).join('[已隐藏凭据]');
  for(const value of requestTexts){if(typeof value!=='string'||value.length<8)continue;for(const part of [value,JSON.stringify(value).slice(1,-1)]){if(text.includes(part))text=text.split(part).join('[已隐藏回显的请求内容]');else if(part.length>120){const index=text.indexOf(part.slice(0,120));if(index>=0)text=text.slice(0,index)+'[已隐藏回显的请求内容]';}}}
  text=text.replace(/Bearer\s+[^\s"'<>]+/gi,'Bearer [已隐藏凭据]').replace(/((?:authorization|set-cookie|cookie)\s*[:=]\s*)[^\r\n]*/gi,'$1[已隐藏凭据]').replace(/(["']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|password|secret|credential)["']?\s*[:=]\s*)(?:"[^"\n]*"|'[^'\n]*'|[^\s,}<&]+)/gi,'$1[已隐藏凭据]').replace(/\b(?:(?:sk|glpat)-|(?:ghp|gho|ghs|github_pat)_)[A-Za-z0-9_-]{8,}/g,'[已隐藏凭据]');

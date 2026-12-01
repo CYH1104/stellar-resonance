@@ -25,7 +25,8 @@ async function start(){const id=await u.start();if(id)emit('ready',id);}
   <form @submit.prevent="create"><label>房间名称（可选）<input v-model="title" maxlength="60" :disabled="u.blocked"></label><p>仅用于区分已保存的房间，留空使用游戏名称。</p><label>聚会氛围（可选）<textarea v-model="style" maxlength="40" rows="3" :disabled="u.blocked"/></label><div class="presets" role="group" aria-label="聚会氛围预设"><button v-for="preset in ['搞笑','休闲','欢乐','暧昧']" :key="preset" type="button" :disabled="u.blocked" @click="style=preset">{{preset}}</button></div><p>影响角色邀请和互动的语气，不改变游戏规则。</p><button type="submit" :disabled="u.blocked">创建等候房间</button></form>
  </template>
  <template v-else>
-  <header><h3>{{u.lobby.name}}</h3><span v-if="kind==='werewolf'">已入座 {{u.members.length}} / 16 人 · 6人起</span><span v-else>等候入座 · {{u.members.length}} / {{gameSeatCount(kind)}} 人{{lobbyCapacity(kind)>gameSeatCount(kind)?'起':''}}</span></header>
+  <header><h3>{{u.lobby.name}}</h3><span v-if="kind==='werewolf'">已入座 {{u.members.length}} / 16 人 · 6人起</span><span v-else-if="kind==='drawing'">已入座 {{u.members.length}} / 4 人 · 2人起</span><span v-else>等候入座 · {{u.members.length}} / {{gameSeatCount(kind)}} 人{{lobbyCapacity(kind)>gameSeatCount(kind)?'起':''}}</span></header>
+  <p v-if="kind==='drawing'">每房最多4人，随机顺序轮流画一轮，其余人一起猜。画手得知题目，猜题者只看当前画面。</p>
   <p v-if="kind==='werewolf'">6～16人即可开局，满16人后停止邀请。按最终入座人数自动配牌。</p>
   <p v-if="kind==='werewolf'&&u.members.length>=6&&u.members.length<=16" aria-label="本局配牌">{{werewolfLineup(u.members.length)}}<br>{{wolfSetup(u.members.length).sheriff?'有警长':'无警长'}} · {{wolfSetup(u.members.length).victory==='city'?'屠城':'屠边'}} · 出局不自动翻牌。</p>
   <div class="seats"><div v-for="id in u.members" :key="id"><TerminalActorAvatar :w="w" :id="id"/><strong>{{u.name(id)}}</strong><small>已入座</small></div><div v-for="n in Math.max(0,gameSeatCount(kind)-u.members.length)" :key="'empty'+n" class="empty-seat"><span>＋</span><small>等候朋友</small></div></div>

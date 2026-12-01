@@ -45,9 +45,11 @@ export async function completionRejectionDetails(response,context={}){
 export async function completionRejectionReason(response){return (await completionRejectionDetails(response)).reason;}
 /** Metadata about the serialized request only; never include message text, URLs,
  * model names, credentials or provider strings in this object. */
+import {validDrawingImage} from '../src/domain/drawingProtocol.ts';
+
 export function completionRequestShape(body){
  const messages=body.messages,counts={system:0,user:0,assistant:0};let characters=0,empty=0,systemAfterConversation=false,conversation=false;
- for(const message of messages){counts[message.role]++;characters+=message.content.length;if(!message.content.trim())empty++;if(message.role==='system'){if(conversation)systemAfterConversation=true;}else conversation=true;}
+ for(const message of messages){counts[message.role]++;const content=typeof message.content==='string'?message.content:message.content.filter(p=>p.type==='text').map(p=>p.text).join('');characters+=content.length;if(!content.trim())empty++;if(message.role==='system'){if(conversation)systemAfterConversation=true;}else conversation=true;}
  return {messages:messages.length,...counts,characters,empty,lastRole:messages.at(-1)?.role||'none',systemAfterConversation,stream:body.stream===true,toolFields:['tools','tool_choice','functions','function_call'].filter(field=>Object.hasOwn(body,field)).length};
 }
 export function completionHttpCode(status){
@@ -56,4 +58,18 @@ export function completionHttpCode(status){
 export function textCompletionMessages(messages){
  if(!Array.isArray(messages)||messages.some(m=>!m||!['system','user','assistant'].includes(m.role)||typeof m.content!=='string'))throw Object.assign(Error('INVALID_TEXT_MESSAGES'),{status:400,code:'INVALID_TEXT_MESSAGES'});
  return messages.map(({role,content})=>({role,content}));
+}
+
+/** Images are accepted only on the explicit drawing-guess completion path. */
+export function visionCompletionMessages(messages){
+ if(!Array.isArray(messages))throw Object.assign(Error('INVALID_VISION_MESSAGES'),{status:400});
+ let images=0;
+ const result=messages.map(m=>{
+  if(typeof m?.content==='string')return textCompletionMessages([m])[0];
+  if(m?.role!=='user'||!Array.isArray(m.content)||m.content.length!==2)throw Object.assign(Error('INVALID_VISION_MESSAGES'),{status:400});
+  const [t,image]=m.content;
+  if(t?.type!=='text'||typeof t.text!=='string'||image?.type!=='image_url'||!validDrawingImage(image.image_url?.url))throw Object.assign(Error('INVALID_VISION_MESSAGES'),{status:400});
+  images++;return {role:'user',content:[{type:'text',text:t.text},{type:'image_url',image_url:{url:image.image_url.url,detail:'low'}}]};
+ });
+ if(images!==1)throw Object.assign(Error('INVALID_VISION_MESSAGES'),{status:400});return result;
 }

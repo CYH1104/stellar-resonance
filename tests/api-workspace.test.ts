@@ -759,3 +759,6 @@ it('defaults user generation to bound lore while forwarding explicit user refere
  await w.assistPersonaDraft('详细人设',{name:'固定玩家',appearance:'',personality:'',background:''},context);expect(assist.mock.calls[1][5]).toEqual(context);
  assist.mockResolvedValue({...completeNpcFixture(),spiritAbility:''});expect(await w.assistPersonaDraft('详细人设',{name:'固定玩家',appearance:'',personality:'',background:''},context)).toBeUndefined();expect(w.problem.value).toContain('精神体能力');
 });
+it('only committed explicit session deletion releases that sessions unsaved drawings',async()=>{
+ const {keepDrawingDraft,drawingDrafts,releaseDrawingDraft}=await import('../src/app/drawingDrafts');const w=await workspace();fill(w);await w.confirmAllApis();await w.create('画作删除测试',{name:'玩家',appearance:'',personality:'',background:''},'');const id=w.active.value!.id,key=id+'/game/1',other='other/game/1',stroke={color:'#243347',width:6,points:[[0,0]] as [number,number][]};keepDrawingDraft(key,[stroke]);keepDrawingDraft(other,[stroke]);vi.mocked(IndexedDbRepository.prototype.write).mockRejectedValueOnce(Error('write failed'));expect(await w.deleteSession(id)).toBe(false);expect(drawingDrafts.has(key)).toBe(true);expect(await w.deleteSession(id)).toBe(true);expect(drawingDrafts.has(key)).toBe(false);expect(drawingDrafts.has(other)).toBe(true);releaseDrawingDraft(other);
+});

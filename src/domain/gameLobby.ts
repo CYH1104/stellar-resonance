@@ -6,7 +6,7 @@ import {gameSeatCount,cleanGameHostDecision,cleanGameGuestDecision,type GameHost
 export interface LobbyRequest {id:string;helperId:string;input:string;wantedId?:string;maxGuests:number;excludedIds:string[];host?:GameHostDecision;guests:GameGuestDecision[]}
 /** Waiting rooms contain invitation decisions only; roles/cards are created after seats are confirmed. */
 export interface GameLobby {version:1;id:string;kind:StoryGameKind;name:string;style:string;at:string;anchor:TerminalAnchor;initialMembers:string[];requests:LobbyRequest[];partyRoomId?:string;targetId?:string}
-export const lobbyCapacity=(kind:StoryGameKind)=>kind==='werewolf'?16:['truth','liar','eleven'].includes(kind)?8:gameSeatCount(kind);
+export const lobbyCapacity=(kind:StoryGameKind)=>kind==='drawing'?4:kind==='werewolf'?16:['truth','liar','eleven'].includes(kind)?8:gameSeatCount(kind);
 export const lobbyMembers=(l:GameLobby)=>[...l.initialMembers,...l.requests.flatMap(r=>(r.host?.selectedIds||[]).filter(id=>r.guests.some(g=>g.id===id&&g.accepted)))];
 export const requestPending=(r:LobbyRequest)=>!r.host||r.host.accepted&&r.host.selectedIds.some(id=>!r.guests.some(g=>g.id===id));
 export const lobbyPending=(l:GameLobby)=>l.requests.find(requestPending);
@@ -23,7 +23,7 @@ export function validateGameLobbies(raw:unknown):asserts raw is GameLobby[]{
  for(const l of raw){
   const savedCapacity=l.kind==='werewolf'?Number.POSITIVE_INFINITY:lobbyCapacity(l.kind);
   keys(l,['version','id','kind','name','style','at','anchor','initialMembers','requests','partyRoomId','targetId']);
-  if(l.version!==1||!id(l.id)||!Object.hasOwn(storyGameNames,l.kind)||!text(l.name,60)||!l.name.trim()||!text(l.style,40)||!text(l.at,60)||!Number.isFinite(Date.parse(l.at))||!unique(l.initialMembers,1,savedCapacity)||l.initialMembers[0]!=='player'||!Array.isArray(l.requests)||l.kind!=='werewolf'&&l.requests.length>100||new Set(l.requests.map((r:any)=>r?.id)).size!==l.requests.length||l.partyRoomId!==undefined&&(!id(l.partyRoomId)||l.kind==='werewolf')||l.targetId!==undefined&&!id(l.targetId))fail();
+  if(l.version!==1||!id(l.id)||!Object.hasOwn(storyGameNames,l.kind)||!text(l.name,60)||!l.name.trim()||!text(l.style,40)||!text(l.at,60)||!Number.isFinite(Date.parse(l.at))||!unique(l.initialMembers,1,savedCapacity)||l.initialMembers[0]!=='player'||!Array.isArray(l.requests)||l.kind!=='werewolf'&&l.requests.length>100||new Set(l.requests.map((r:any)=>r?.id)).size!==l.requests.length||l.partyRoomId!==undefined&&(!id(l.partyRoomId)||['werewolf','drawing'].includes(l.kind))||l.targetId!==undefined&&!id(l.targetId))fail();
   keys(l.anchor,['key','turnId','variantId','path']);if(!text(l.anchor.key,500)||!l.anchor.key||!text(l.anchor.turnId,128)||!text(l.anchor.variantId,128)||!Array.isArray(l.anchor.path)||l.anchor.path.length>10000||l.anchor.path.some((p:any)=>!text(p,500)||!p))fail();
   let members=[...l.initialMembers];
   for(const [index,r] of l.requests.entries()){
