@@ -236,10 +236,10 @@ it('stickers and reply snapshots survive full export, cloud/local overwrite, rem
 
 it('werewolf v3 actions and old memories survive real download, imports, cloud overwrite, recovery and rejected writes',async()=>{
  const {scenario,dawn,speakAll,exile,toVote,elected}=await import('./helpers/werewolfScenario');
- const {actWerewolf,replayWerewolf,wolfSpectatorView}=await import('../src/domain/werewolf');
+ const {actWerewolf,replayWerewolf,wolfSpectatorView,addWolfRecap}=await import('../src/domain/werewolf');
  const {terminalAnchor}=await import('../src/domain/terminalLedger');
  await seed();const w=await workspace(),s=w.sessions.value[0],repo=new IndexedDbRepository();s.terminal=emptyTerminal();
- let complete=toVote(dawn(scenario(6),'p1'));complete=speakAll(exile(complete,null));complete=toVote(dawn(complete,'p2'));
+ let complete=toVote(dawn(scenario(6),'p1'));complete=speakAll(exile(complete,null));complete=toVote(dawn(complete,'p2'));complete=addWolfRecap(complete,'p1','我是狼人，第一晚出局以后只能看队友发挥了。');
  const games=[scenario(6,'villager',1),scenario(8,'villager',2),exile(elected(),'player'),complete].map((g,i)=>({...g,id:'backup-wolf-'+i,anchor:terminalAnchor(s)}));
  s.terminal.werewolfGames=structuredClone(games);s.memories=[{id:'old-memory',kind:'note',text:'必须保留的旧记忆',createdAt:'2026-11-01T01:00:00Z'}];await w.save();
  let downloaded:Blob|undefined;vi.spyOn(URL,'createObjectURL').mockImplementation(blob=>{downloaded=blob as Blob;return 'blob:werewolf-download';});vi.stubGlobal('document',{createElement:()=>({click(){}})});
@@ -250,7 +250,7 @@ it('werewolf v3 actions and old memories survive real download, imports, cloud o
  expect(await w.importBackup(local,true)).toBe(true);expect(current().terminal!.werewolfGames).toEqual(games);expect(wolfSpectatorView(current().terminal!.werewolfGames![3]).revealedRoles).toHaveLength(6);expect((await repo.readCloudRecovery('workspace'))!.sessions.find(s=>s.id==='local-session')).toEqual(before);await w.undoCloudRestore();await checkRecovered();
  await w.restoreCloudSave(cloud);expect(current().terminal!.werewolfGames).toEqual(games);expect(replayWerewolf(current().terminal!.werewolfGames![2]).phase).toBe('badge');await w.undoCloudRestore();await checkRecovered();
  expect(await w.importBackup(local)).toBe(true);const imported=w.sessions.value.find(s=>s.id!=='local-session')!;expect(imported.id).not.toBe('local-session');expect(imported.terminal!.werewolfGames).toEqual(games);expect(imported.memories[0].text).toBe('必须保留的旧记忆');await w.undoCloudRestore();await checkRecovered();
- for(const change of [(g:any)=>g.version=4,(g:any)=>g.unknownField=true]){const bad=JSON.parse(cloud);change(bad.snapshot.sessions[0].terminal.werewolfGames[2]);await expect(w.restoreCloudSave(JSON.stringify(bad))).rejects.toThrow();await checkRecovered();}
+ for(const change of [(g:any)=>g.version=4,(g:any)=>g.unknownField=true,(g:any)=>g.recap={version:2,lines:[]}]){const bad=JSON.parse(cloud);change(bad.snapshot.sessions[0].terminal.werewolfGames[2]);await expect(w.restoreCloudSave(JSON.stringify(bad))).rejects.toThrow();await checkRecovered();}
  const write=IndexedDbRepository.prototype.write;let failed=false;vi.spyOn(IndexedDbRepository.prototype,'write').mockImplementation(async function(this:IndexedDbRepository,value,recovery){const restored=value.sessions.find(s=>s.id==='local-session');if(!failed&&restored?.memories.length===1){failed=true;throw Error('werewolf-write-failed');}return write.call(this,value,recovery);});
  await expect(w.restoreCloudSave(cloud)).rejects.toThrow('werewolf-write-failed');expect(failed).toBe(true);await checkRecovered();expect((await repo.readCloudRecovery('workspace'))!.sessions.find(s=>s.id==='local-session')).toEqual(before);expect((await new PersonaLibrary().list())[0].id).toBe('archive-a');
 });

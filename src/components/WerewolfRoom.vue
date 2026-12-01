@@ -13,13 +13,15 @@ const waiting=ref(false),waitingId=ref('');
 const waitingRooms=computed(()=>props.w.active?visibleGameLobbies(props.w.active).filter(l=>l.kind==='werewolf'&&!l.targetId):[]);
 function readyGame(id:string){waiting.value=false;u.open(id);}
 function back(){if(waiting.value){waiting.value=false;return true;}return u.back();}
+const showRecapDraft=ref(false);
 const feed=ref<HTMLElement>(),showRole=ref(false),showRules=ref(false),info=ref<HTMLDialogElement>();
 function closeInfo(){showRole.value=false;showRules.value=false;}
 watch([showRole,showRules],async()=>{await nextTick();if(props.active&&(showRole.value||showRules.value)){if(!info.value?.open)info.value?.showModal();}else info.value?.close();});
 watch(()=>props.active,v=>{if(!v)closeInfo();});
 const spoken=(text:string)=>wolfSpokenText(text,u.view?.players||[]);
 watch(()=>props.active,v=>u.setActive(v),{immediate:true});
-watch(()=>u.gameId,closeInfo);
+watch(()=>u.gameId,()=>{closeInfo();showRecapDraft.value=false;});
+watch(showRecapDraft,async open=>{if(open){await nextTick();if(feed.value)feed.value.scrollTop=feed.value.scrollHeight;}});
 watch([()=>u.gameId,()=>u.view?.inspections?.length],([id,n],[oldId,old])=>{if(props.active&&id===oldId&&n!==undefined&&old!==undefined&&n>old){showRules.value=false;showRole.value=true;}});
 watch(()=>u.view?.publicLog.length,async()=>{await nextTick();if(feed.value)feed.value.scrollTop=feed.value.scrollHeight;});
 const phase=computed(()=>({night:'夜间行动',speech:'依次发言',lastwords:'遗言',vote:'独立投票',shot:'开枪结算',complete:'本局结束',nominate:'上警报名',campaign:'竞选发言',election:'警长投票',badge:'移交警徽',direction:'警长定序'}[u.view?.phase||'night']));
@@ -47,21 +49,27 @@ defineExpose({handleBack:back,open:(id:string)=>u.open(id)});
   <h3 v-if="u.games.length">对局记录</h3><button v-for="g in [...u.games].reverse()" :key="g.id" type="button" class="wolf-history" :disabled="u.working" @click="u.open(g.id)">{{new Date(g.at).toLocaleString('zh-CN')}} · 继续 / 回看 ›</button>
  </div>
  <template v-else>
-  <header class="wolf-status"><div><span class="wolf-lineup" aria-label="开局阵容">{{wolfLineup}}</span><strong>第 {{u.view.day}} {{u.view.phase==='night'?'夜':'天'}} · {{phase}}</strong></div><span v-if="u.spectating" class="wolf-muted">观战位 · 身份保密</span><button v-else type="button" :aria-expanded="showRole" @click="showRole=!showRole">{{showRole?'收起身份':'我的身份'}}</button></header>
+  <header class="wolf-status"><div><span class="wolf-lineup" aria-label="开局阵容">{{wolfLineup}}</span><strong>第 {{u.view.day}} {{u.view.phase==='night'?'夜':'天'}} · {{phase}}</strong></div><span v-if="u.spectating" class="wolf-muted">观战位 · {{u.view.winner?'全员身份公开':'身份保密'}}</span><button v-else type="button" :aria-expanded="showRole" @click="showRole=!showRole">{{showRole?'收起身份':'我的身份'}}</button></header>
 
   <div class="wolf-table">
    <aside v-for="side in [0,1]" :key="side" class="wolf-seats" :class="side?'wolf-right':'wolf-left'" :aria-label="side?'右侧座位':'左侧座位'">
-    <div v-for="p in u.view.players.filter((_,i)=>i%2===side)" :key="p.id" class="wolf-seat" :class="{'wolf-dead':!p.alive,'wolf-speaking':u.view.speaking===p.id}">
-     <span class="wolf-seat-number">{{u.view.players.findIndex(x=>x.id===p.id)+1}}号</span><div class="wolf-portrait" :class="{'wolf-sheriff':u.view.office?.sheriff===p.id}" :aria-label="u.view.office?.sheriff===p.id?'警长 · '+p.name:undefined"><span v-if="u.view.office?.sheriff===p.id" class="wolf-badge" aria-label="警徽">★</span><TerminalActorAvatar :w="w" :id="p.id"/><b v-if="!p.alive" class="wolf-death">死亡</b></div><strong :title="p.name">{{p.name}}</strong><small v-if="revealedRole(p.id)" class="wolf-revealed-role">{{revealedRole(p.id)}}</small><small v-else-if="u.view.speaking===p.id">{{u.view.phase==='lastwords'?'遗言中':'发言中'}}</small><small v-else-if="p.id==='player'">我</small>
+    <div v-for="p in u.view.players.filter((_,i)=>i%2===side)" :key="p.id" class="wolf-seat" :class="{'wolf-dead':!p.alive,'wolf-speaking':u.view.speaking===p.id||u.recapSpeaker===p.id}">
+     <span class="wolf-seat-number">{{u.view.players.findIndex(x=>x.id===p.id)+1}}号</span><div class="wolf-portrait" :class="{'wolf-sheriff':u.view.office?.sheriff===p.id}" :aria-label="u.view.office?.sheriff===p.id?'警长 · '+p.name:undefined"><span v-if="u.view.office?.sheriff===p.id" class="wolf-badge" aria-label="警徽">★</span><TerminalActorAvatar :w="w" :id="p.id"/><b v-if="!p.alive" class="wolf-death">死亡</b></div><strong :title="p.name">{{p.name}}</strong><small v-if="u.recapSpeaker===p.id">复盘中…</small><small v-if="revealedRole(p.id)" class="wolf-revealed-role">{{revealedRole(p.id)}}</small><small v-else-if="u.view.speaking===p.id">{{u.view.phase==='lastwords'?'遗言中':'发言中'}}</small><small v-else-if="p.id==='player'">我</small>
     </div>
    </aside>
    <div ref="feed" class="wolf-feed" role="log" aria-label="公开聊天区" aria-live="polite" aria-relevant="additions text">
     <article v-for="(line,i) in u.view.publicLog" :key="i" class="wolf-message" :class="{'wolf-host':line.speaker==='host','wolf-mine':line.speaker==='player'}"><small>{{line.speaker==='host'?'主持':name(line.speaker)}}</small><p>{{line.speaker==='player'?line.text:spoken(line.text)}}</p></article>
+    <form v-if="showRecapDraft&&u.canRecapPlayer" class="wolf-recap-compose" @submit.prevent="u.submitRecap">
+     <label for="wolf-recap-draft">我的本局复盘</label><textarea id="wolf-recap-draft" v-model="u.recapDraft" rows="2" maxlength="1600" :disabled="u.blocked" placeholder="说说你当时怎么想的，或者出局时的感受…"/>
+     <button type="submit" :disabled="u.blocked||!u.recapDraft.trim()">发表感想</button><button type="button" @click="showRecapDraft=false">收起</button>
+    </form>
    </div>
   </div>
   <section class="wolf-controls" aria-label="本人的行动">
-   <p v-if="u.working" role="status">正在等待角色回应…<button type="button" @click="u.cancel">暂停</button></p>
-   <p v-if="u.view.winner" class="wolf-result">{{u.view.winner==='good'?'好人阵营获胜':'狼人阵营获胜'}}<small>全员身份已公开，可查看座位与主持人的结算名单</small></p>
+   <p v-if="u.working" role="status">{{u.recapSpeaker?name(u.recapSpeaker)+'正在复盘…':'正在等待角色回应…'}}<button type="button" @click="u.cancel">暂停</button></p>
+   <template v-if="u.view.winner"><p class="wolf-result">{{u.view.winner==='good'?'好人阵营获胜':'狼人阵营获胜'}}<small>全员身份已公开 · 已复盘 {{u.recapLines.length}}/{{u.view.players.length}} 人</small></p>
+    <div class="wolf-actions wolf-recap-actions"><button type="button" class="wolf-primary" :disabled="u.blocked||!u.recapPending.length" @click="u.recap">{{!u.recapPending.length?'角色复盘已完成':u.recapLines.length?'继续本局复盘':'本局复盘'}}</button><button v-if="u.canRecapPlayer" type="button" :disabled="u.blocked" @click="showRecapDraft=!showRecapDraft">{{showRecapDraft?'收起我的感想':'我也说两句'}}</button></div>
+   </template>
    <template v-else-if="u.humanAction==='nominate'"><p>是否上警竞选警长？</p><div class="wolf-actions"><button :disabled="u.blocked" @click="u.submit('join')">上警竞选</button><button :disabled="u.blocked" @click="u.submit('skip')">不上警</button></div></template><template v-else-if="u.humanAction==='direction'"><p>选择本轮发言方向，你将最后归票。</p><div class="wolf-actions"><button :disabled="u.blocked" @click="u.submit('left')">从警左开始</button><button :disabled="u.blocked" @click="u.submit('right')">从警右开始</button></div></template>
    <template v-else-if="u.humanAction==='speak'"><label for="wolf-speech">{{u.view.phase==='lastwords'?'留下你的遗言':'轮到你发言'}}</label><textarea id="wolf-speech" v-model="u.draft" rows="2" maxlength="1600" :disabled="u.blocked" placeholder="说说你的判断…"/><button type="button" class="wolf-primary" :disabled="u.blocked||!u.draft.trim()" @click="u.submit('speak')">发言结束 · 下一位</button></template>
    <template v-else-if="u.humanAction">
@@ -83,6 +91,10 @@ defineExpose({handleBack:back,open:(id:string)=>u.open(id)});
 </section>
 </template>
 <style>
+#academy-workspace .wolf-recap-compose{padding:10px;border:1px solid #776089;border-radius:10px;background:#211a2f;color:#e5eaf4;min-width:0}
+#academy-workspace .wolf-recap-compose textarea{display:block;box-sizing:border-box;width:100%;resize:vertical;margin:6px 0;color:inherit;background:#171520;border:1px solid #61506f;border-radius:6px;padding:8px}
+#academy-workspace .wolf-recap-actions{gap:6px}
+
 #academy-workspace .wolf-room{display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0;overflow-y:auto;flex:1;color:#e5eaf4;line-height:1.55}
 #academy-workspace .pt-screen.pt-werewolf-screen{display:flex;flex-direction:column;padding:10px 8px;overflow:hidden}
 #academy-workspace .wolf-kicker{font-size:10px;letter-spacing:3px;color:#cbb6ef;display:block}

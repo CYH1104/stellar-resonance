@@ -63,7 +63,8 @@ export type WolfAction=
  |{type:'speak';actor:string;text:string}
  |{type:'vote';actor:string;target:string|null}
  |{type:'tally'};
-export interface WerewolfGame {hostId?:string;invitationId?:string;version:WolfVersion;id:string;at:string;storyDate:string;anchor:TerminalAnchor;seats:WolfSeat[];roles:WolfRole[];actions:WolfAction[]}
+export interface WolfRecap {version:1;lines:WolfLine[]}
+export interface WerewolfGame {recap?:WolfRecap;hostId?:string;invitationId?:string;version:WolfVersion;id:string;at:string;storyDate:string;anchor:TerminalAnchor;seats:WolfSeat[];roles:WolfRole[];actions:WolfAction[]}
 export interface WolfLine {speaker:string;text:string}
 export interface WolfState {
  day:number;phase:'night'|'speech'|'lastwords'|'vote'|'shot'|'complete'|'nominate'|'campaign'|'election'|'badge'|'direction';alive:string[];
@@ -217,12 +218,12 @@ function apply(g:WerewolfGame,s:WolfState,a:WolfAction){
 export function replayWerewolf(g:WerewolfGame):WolfState {const s=initial(g);for(const a of g.actions)apply(g,s,a);return s;}
 export function actWerewolf(g:WerewolfGame,actions:WolfAction[]):WerewolfGame {const next=clone(g),s=replayWerewolf(next);for(const a of actions){apply(next,s,a);next.actions.push(clone(a));}return next;}
 export function validateWerewolf(g:WerewolfGame){
- keys(g,['version','id','at','storyDate','anchor','seats','roles','actions'],['hostId','invitationId']);
+ keys(g,['version','id','at','storyDate','anchor','seats','roles','actions'],['hostId','invitationId','recap']);
  if(![1,2,3].includes(g.version)||!id(g.id)||!str(g.at,60)||!Number.isFinite(Date.parse(g.at))||!str(g.storyDate,200)||!Array.isArray(g.seats)||(g.version===1?g.seats.length!==6:g.seats.length<WEREWOLF_MIN_PLAYERS)||!Array.isArray(g.roles)||[...g.roles].sort().join()!==[...(werewolfRoles(g.seats.length,g.version))].sort().join()||!Array.isArray(g.actions)||g.actions.length>20000)fail();
  keys(g.anchor,['key','turnId','variantId','path']);if(!str(g.anchor.key,200)||typeof g.anchor.turnId!=='string'||typeof g.anchor.variantId!=='string'||!Array.isArray(g.anchor.path)||g.anchor.path.some(p=>!str(p,200)))fail();
  for(const p of g.seats){keys(p,['id','name']);if(!id(p.id)||!str(p.name,100))fail();}
  if(g.hostId!==undefined&&(!id(g.hostId)||g.hostId==='player'||!g.seats.some(p=>p.id===g.hostId)||!id(g.invitationId))||g.invitationId!==undefined&&g.hostId===undefined)fail();
- if((!g.seats.some(p=>p.id==='player')&&!g.hostId)||new Set(g.seats.map(p=>p.id)).size!==g.seats.length)fail();for(const a of g.actions)if(!obj(a))fail();replayWerewolf(g);
+ if((!g.seats.some(p=>p.id==='player')&&!g.hostId)||new Set(g.seats.map(p=>p.id)).size!==g.seats.length)fail();for(const a of g.actions)if(!obj(a))fail();const s=replayWerewolf(g);if(g.recap!==undefined){keys(g.recap,['version','lines']);if(g.recap.version!==1||s.phase!=='complete')fail();validateRecapLines(g.recap.lines,g.seats.map(p=>p.id));}
 }
 export function validateWerewolfGames(v:WerewolfGame[]){if(!Array.isArray(v)||v.length>1000||new Set(v.map(g=>g?.id)).size!==v.length)fail();v.forEach(validateWerewolf);}
 export interface WolfOffice {sheriff:string|null;candidates:string[];round:number;revealedIdiot:string|null;pending:boolean}
@@ -230,7 +231,42 @@ function officeView(g:WerewolfGame,s:WolfState,who:string){return g.version===3?
 export interface WolfReveal {id:string;role:WolfRole}
 /** Derived at read time: existing completed saves need no migration or rewritten actions. */
 export function wolfIdentitySummary(g:WerewolfGame,s:WolfState=replayWerewolf(g)){return s.phase==='complete'?'本局身份公布：'+g.seats.map((p,i)=>`${i+1}号 ${p.name}是${wolfRoleNames[g.roles[i]]}`).join('；')+'。':'';}
-function publicResult(g:WerewolfGame,s:WolfState){return s.phase==='complete'?{revealedRoles:g.seats.map((p,i)=>({id:p.id,role:g.roles[i]})),publicLog:[...clone(s.log),{speaker:'host',text:wolfIdentitySummary(g,s)}]}:{publicLog:clone(s.log)};}
+function validateRecapLines(lines:WolfLine[],ids:string[]){
+ if(!Array.isArray(lines)||lines.length>ids.length||new Set(lines.map(l=>l?.speaker)).size!==lines.length)fail();
+ for(const line of lines){keys(line,['speaker','text']);if(!ids.includes(line.speaker)||!str(line.text,1600))fail();}
+}
+export function addWolfRecap(g:WerewolfGame,speaker:string,text:string):WerewolfGame {
+ validateWerewolf(g);if(replayWerewolf(g).phase!=='complete'||!g.seats.some(p=>p.id===speaker)||g.recap?.lines.some(l=>l.speaker===speaker)||!str(text,1600))fail();
+ const next=clone(g);next.recap={version:1,lines:[...(next.recap?.lines||[]),{speaker,text:text.trim()}]};validateWerewolf(next);return next;
+}
+export function wolfRecapSummary(g:WerewolfGame){return g.recap?.lines.length&&replayWerewolf(g).phase==='complete'?'本局复盘：'+g.recap.lines.map(l=>name(g,l.speaker)+'：'+l.text).join('；'):'';}
+export interface WolfRecapContext {personalLog:string[];elimination:{day:number;cause:'vote'|'night'|'shot'|'explosion'}|null}
+/** Only the speaker's actual choices and their own wolf discussion are retained. */
+export function wolfRecapContext(g:WerewolfGame,who:string):WolfRecapContext {
+ const s=initial(g),personalLog:string[]=[];let elimination:WolfRecapContext['elimination']=null;
+ const target=(id:string|null)=>id?name(g,id):'放弃';
+ for(const a of g.actions){
+  const day=s.day,wasAlive=s.alive.includes(who);let text='';
+  if(a.type==='council'&&wasAlive){const opinion=a.opinions.find(o=>o.id===who);if(opinion)text='狼队讨论时我建议刀'+target(opinion.target)+'，当时的理由：'+opinion.reason+(a.target?'；狼队最终选择刀'+target(a.target):'；最终刀口由玩家决定');}
+  else if(a.type==='knife'&&wasAlive&&isWolf(wolfRole(g,who)))text='狼队最终刀口：'+target(a.target);
+  else if('actor' in a&&a.actor===who){
+   if(a.type==='vote')text=a.target?'我投票放逐'+target(a.target):'我弃票';
+   else if(a.type==='inspect')text='我查验'+target(a.target)+'，结果是'+(isWolf(wolfRole(g,a.target))?'狼人':'好人');
+   else if(a.type==='guard')text=a.target?'我守护'+target(a.target):'我空守';
+   else if(a.type==='medicine')text=a.save?'我用解药救了'+target(s.night.target||null):a.poison?'我用毒药带走'+target(a.poison):'我没有用药';
+   else if(a.type==='shoot')text=a.target?'我开枪带走'+target(a.target):'我放弃开枪';
+   else if(a.type==='nominate')text=a.join?'我选择上警':'我没有上警';
+   else if(a.type==='elect')text=a.target?'我投'+target(a.target)+'当警长':'警长选举我弃票';
+   else if(a.type==='badge')text=a.target?'我把警徽交给'+target(a.target):'我撕毁警徽';
+   else if(a.type==='direction')text='我选择从警'+(a.direction==='left'?'左':'右')+'开始发言';
+   else if(a.type==='explode')text='我自爆带走'+target(a.target);
+  }
+  if(text)personalLog.push('第'+day+'天：'+text+'。');apply(g,s,a);
+  if(wasAlive&&!s.alive.includes(who))elimination={day,cause:a.type==='tally'?'vote':a.type==='shoot'?'shot':a.type==='explode'?'explosion':'night'};
+ }
+ if(s.phase!=='complete'||!g.seats.some(p=>p.id===who))fail();return {personalLog,elimination};
+}
+function publicResult(g:WerewolfGame,s:WolfState){return s.phase==='complete'?{revealedRoles:g.seats.map((p,i)=>({id:p.id,role:g.roles[i]})),publicLog:[...clone(s.log),{speaker:'host',text:wolfIdentitySummary(g,s)},...(g.recap?.lines.length?[{speaker:'host',text:'本局复盘 · 大家聊聊当时的想法和感受。'},...clone(g.recap.lines)]:[])]}:{publicLog:clone(s.log)};}
 export interface WolfView {revealedRoles?:WolfReveal[];gameVersion?:2|3;office?:WolfOffice;guardLastTarget?:string|null;shooting?:string|null;gameId:string;day:number;phase:WolfState['phase'];selfId:string;selfRole:WolfRole;players:(WolfSeat&{alive:boolean})[];publicLog:WolfLine[];wolfIds?:string[];inspections?:{day:number;target:string;result:'wolf'|'good'}[];medicine?:{antidote:boolean;poison:boolean};victim?:string;opinions?:WolfOpinion[];speaking:string|null;voteTargets:string[];winner?:'wolf'|'good'}
 /** Private view while playing; completed games add the public identity roster, never raw actions. */
 export function wolfView(g:WerewolfGame,who:string):WolfView {
@@ -245,8 +281,8 @@ export function wolfView(g:WerewolfGame,who:string):WolfView {
 export function wolfSpectatorView(g:WerewolfGame):Omit<WolfView,'selfRole'>&{selfRole?:WolfRole}{
  const s=replayWerewolf(g);return {...officeView(g,s,'spectator'),...(g.version!==1?{gameVersion:g.version,shooting:s.phase==='shot'?s.shots[0]:null}:{}),gameId:g.id,day:s.day,phase:s.phase,selfId:'spectator',players:g.seats.map(p=>({...p,alive:s.alive.includes(p.id)})),...publicResult(g,s),speaking:['speech','lastwords','campaign'].includes(s.phase)?s.order[s.index]||null:null,voteTargets:[],...(s.phase==='complete'?{winner:s.winner}:{})};
 }
-export type WolfTask='werewolf-council'|'werewolf-inspect'|'werewolf-medicine'|'werewolf-speak'|'werewolf-vote'|'werewolf-guard'|'werewolf-shoot'|'werewolf-office';
-export interface WolfRequest {task:WolfTask;actorIds:string[];view:WolfView;choices:string[];humanWolf:boolean}
+export type WolfTask='werewolf-recap'|'werewolf-council'|'werewolf-inspect'|'werewolf-medicine'|'werewolf-speak'|'werewolf-vote'|'werewolf-guard'|'werewolf-shoot'|'werewolf-office';
+export interface WolfRequest {recap?:WolfRecapContext;task:WolfTask;actorIds:string[];view:WolfView;choices:string[];humanWolf:boolean}
 export function wolfRequest(g:WerewolfGame,task:WolfTask,actor:string):WolfRequest {
  const s=replayWerewolf(g),v=wolfView(g,actor);let actorIds=[actor],choices:string[]=[];
  if(task==='werewolf-council'){actorIds=s.alive.filter(w=>isWolf(wolfRole(g,w))&&w!=='player');if(s.phase!=='night'||s.night.opinions||!actorIds.includes(actor))fail();choices=[...s.alive];}
@@ -259,19 +295,20 @@ export function wolfRequest(g:WerewolfGame,task:WolfTask,actor:string):WolfReque
   choices=s.phase==='election'?[...s.candidates]:s.phase==='badge'?s.alive.filter(w=>w!==s.revealedIdiot):[];
  }
  else if(task==='werewolf-speak'){if(!['speech','lastwords','campaign'].includes(s.phase)||s.order[s.index]!==actor)fail();if(v.selfRole==='whiteWolfKing'&&s.phase!=='lastwords')choices=s.alive.filter(w=>w!==actor);}
+ else if(task==='werewolf-recap'){if(s.phase!=='complete'||g.recap?.lines.some(l=>l.speaker===actor))fail();}
  else if(task==='werewolf-vote'){if(s.phase!=='vote'||!s.order.includes(actor)||Object.hasOwn(s.votes,actor))fail();choices=wolfVoteTargets(s,actor);}
  else fail();
  // Finished-night wolf discussion stays private, but is not repeated in public speech requests.
  delete v.opinions;
- return {task,actorIds,view:v,choices,humanWolf:task==='werewolf-council'&&s.alive.includes('player')&&isWolf(wolfRole(g,'player'))};
+ return {...(task==='werewolf-recap'?{recap:wolfRecapContext(g,actor)}:{}),task,actorIds,view:v,choices,humanWolf:task==='werewolf-council'&&s.alive.includes('player')&&isWolf(wolfRole(g,'player'))};
 }
-export function wolfMemory(g:WerewolfGame,who:string){const v=wolfView(g,who);return `${g.storyDate}（现实时间${g.at}）与${g.seats.map(p=>p.name).join('、')}玩${g.seats.length}人狼人杀；我的本局身份是${wolfRoleNames[v.selfRole]}。${v.wolfIds?'狼队友：'+v.players.filter(p=>v.wolfIds!.includes(p.id)&&p.id!==who).map(p=>p.name).join('、')+'。':''}${v.inspections?.length?'我的查验：'+v.inspections.map(i=>`第${i.day}夜${name(g,i.target)}为${i.result==='wolf'?'狼人':'好人'}`).join('；')+'。':''}${v.winner?(v.winner==='wolf'?'狼人':'好人')+'阵营获胜；'+((isWolf(v.selfRole))===(v.winner==='wolf')?'我获胜。':'我落败。'):'游戏进行中。'}${v.winner?wolfIdentitySummary(g)+'身份已公开，可以与本局参与者复盘；夜间私密讨论和行动细节不自动公开。':'身份和私密行动只能由本人记住，不向其他角色透露；公开发言只是说法，可能是诈身份。'}`;}
+export function wolfMemory(g:WerewolfGame,who:string){const v=wolfView(g,who);return `${g.storyDate}（现实时间${g.at}）与${g.seats.map(p=>p.name).join('、')}玩${g.seats.length}人狼人杀；我的本局身份是${wolfRoleNames[v.selfRole]}。${v.wolfIds?'狼队友：'+v.players.filter(p=>v.wolfIds!.includes(p.id)&&p.id!==who).map(p=>p.name).join('、')+'。':''}${v.inspections?.length?'我的查验：'+v.inspections.map(i=>`第${i.day}夜${name(g,i.target)}为${i.result==='wolf'?'狼人':'好人'}`).join('；')+'。':''}${v.winner?(v.winner==='wolf'?'狼人':'好人')+'阵营获胜；'+((isWolf(v.selfRole))===(v.winner==='wolf')?'我获胜。':'我落败。'):'游戏进行中。'}${v.winner?wolfIdentitySummary(g)+'身份已公开，可以与本局参与者复盘；夜间私密讨论和行动细节不自动公开。':'身份和私密行动只能由本人记住，不向其他角色透露；公开发言只是说法，可能是诈身份。'}${v.winner?wolfRecapSummary(g):''}`;}
 
 /** Validate the closed, per-actor wire format again at the server boundary. */
 export function validateWolfRequest(r:WolfRequest){
- keys(r,['task','actorIds','view','choices','humanWolf']);
- const v=r.view;keys(v,['gameId','day','phase','selfId','selfRole','players','publicLog','speaking','voteTargets'],['wolfIds','inspections','medicine','victim','winner','gameVersion','guardLastTarget','shooting','office']);
- if(!['werewolf-council','werewolf-inspect','werewolf-medicine','werewolf-speak','werewolf-vote','werewolf-guard','werewolf-shoot','werewolf-office'].includes(r.task)||!Array.isArray(r.actorIds)||!r.actorIds.length||r.actorIds.length>(Array.isArray(v.players)?v.players.length:0)||r.actorIds.includes('player')||new Set(r.actorIds).size!==r.actorIds.length||typeof r.humanWolf!=='boolean')fail();
+ keys(r,['task','actorIds','view','choices','humanWolf'],r.task==='werewolf-recap'?['recap']:[]);
+ const v=r.view;keys(v,['gameId','day','phase','selfId','selfRole','players','publicLog','speaking','voteTargets'],['wolfIds','inspections','medicine','victim','winner','gameVersion','guardLastTarget','shooting','office',...(r.task==='werewolf-recap'?['revealedRoles']:[])]);
+ if(!['werewolf-recap','werewolf-council','werewolf-inspect','werewolf-medicine','werewolf-speak','werewolf-vote','werewolf-guard','werewolf-shoot','werewolf-office'].includes(r.task)||!Array.isArray(r.actorIds)||!r.actorIds.length||r.actorIds.length>(Array.isArray(v.players)?v.players.length:0)||r.actorIds.includes('player')||new Set(r.actorIds).size!==r.actorIds.length||typeof r.humanWolf!=='boolean')fail();
  if(!id(v.gameId)||!Number.isInteger(v.day)||v.day<1||!werewolfRoles(v.players?.length,v.gameVersion||1).includes(v.selfRole)||!['night','speech','lastwords','vote','complete',...(v.gameVersion?['shot']:[]),...(v.gameVersion===3?['nominate','campaign','election','badge','direction']:[])].includes(v.phase)||!id(v.selfId)||!Array.isArray(v.players)||(v.gameVersion?v.players.length<WEREWOLF_MIN_PLAYERS:v.players.length!==6))fail();
  if(v.gameVersion!==undefined&&v.gameVersion!==2&&v.gameVersion!==3)fail();
  for(const p of v.players){keys(p,['id','name','alive']);if(!id(p.id)||!str(p.name,100)||typeof p.alive!=='boolean')fail();}
@@ -302,6 +339,17 @@ export function validateWolfRequest(r:WolfRequest){
  }else if(v.guardLastTarget!==undefined)fail();
  if(v.gameVersion){if(v.phase==='shot'?typeof v.shooting!=='string'||!all.includes(v.shooting)||alive.includes(v.shooting):v.shooting!==null)fail();}
  else if(v.shooting!==undefined)fail();
+ if(r.task==='werewolf-recap'){
+  if(v.phase!=='complete'||!v.winner||v.speaking!==null||v.voteTargets.length||r.choices.length||r.humanWolf)fail();
+  if(!Array.isArray(v.revealedRoles)||v.revealedRoles.length!==all.length||new Set(v.revealedRoles!.map(p=>p?.id)).size!==all.length)fail();
+  for(const p of v.revealedRoles!){keys(p,['id','role']);if(!all.includes(p.id)||!Object.hasOwn(wolfRoleNames,p.role))fail();}
+  if([...v.revealedRoles!.map(p=>p.role)].sort().join()!==werewolfRoles(all.length,v.gameVersion||1).sort().join()||v.revealedRoles!.find(p=>p.id===v.selfId)?.role!==v.selfRole)fail();
+  if(v.wolfIds&&v.revealedRoles!.some(p=>isWolf(p.role)!==v.wolfIds!.includes(p.id)))fail();
+  keys(r.recap,['personalLog','elimination']);const recap=r.recap!;
+  if(!Array.isArray(recap.personalLog)||recap.personalLog.length>20000||recap.personalLog.some(l=>!str(l,2000)))fail();
+  if(recap.elimination!==null){keys(recap.elimination,['day','cause']);if(!Number.isInteger(recap.elimination.day)||recap.elimination.day<1||recap.elimination.day>v.day||!['vote','night','shot','explosion'].includes(recap.elimination.cause)||alive.includes(v.selfId))fail();}
+  else if(!alive.includes(v.selfId))fail();
+ }
  if(r.task==='werewolf-guard'&&(!v.gameVersion||v.selfRole!=='guard'||v.phase!=='night'||!alive.includes(v.selfId)||r.choices.includes(v.guardLastTarget!)))fail();
  if(r.task==='werewolf-shoot'&&(!v.gameVersion||!['hunter','wolfKing','blackWolfKing'].includes(v.selfRole)||v.phase!=='shot'||v.shooting!==v.selfId||alive.includes(v.selfId)))fail();
  if(r.task==='werewolf-office'){
@@ -318,8 +366,11 @@ export function validateWolfRequest(r:WolfRequest){
  if(r.task==='werewolf-speak'&&(!['speech','lastwords','campaign'].includes(v.phase)||v.speaking!==v.selfId||JSON.stringify(r.choices)!==JSON.stringify(v.selfRole==='whiteWolfKing'&&v.phase!=='lastwords'?alive.filter(w=>w!==v.selfId):[])))fail();
  if(r.task==='werewolf-vote'&&(v.office?.revealedIdiot===v.selfId||r.choices.includes(v.office?.revealedIdiot||'')||v.phase!=='vote'||!alive.includes(v.selfId)||r.choices.includes(v.selfId)||JSON.stringify(r.choices)!==JSON.stringify(v.voteTargets)))fail();
 }
+export function wolfRecapFromResult(r:WolfRequest,value:unknown):WolfLine {
+ validateWolfRequest(r);if(r.task!=='werewolf-recap')fail();keys(value,['text']);const v=value as {text:string};if(!str(v.text,1600))fail();return {speaker:r.actorIds[0],text:v.text.trim()};
+}
 export function wolfActionFromResult(r:WolfRequest,value:unknown):WolfAction {
- validateWolfRequest(r);const a=r.actorIds[0];
+ validateWolfRequest(r);if(r.task==='werewolf-recap')fail();const a=r.actorIds[0];
  if(r.task==='werewolf-office'){
   if(r.view.phase==='nominate'){keys(value,['join']);const v=value as {join:boolean};if(typeof v.join!=='boolean')fail();return {type:'nominate',actor:a,join:v.join};}
   if(r.view.phase==='direction'){keys(value,['direction']);const v=value as {direction:'left'|'right'};if(!['left','right'].includes(v.direction))fail();return {type:'direction',actor:a,direction:v.direction};}

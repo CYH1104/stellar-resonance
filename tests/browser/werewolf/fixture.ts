@@ -6,6 +6,7 @@ import {werewolfRoles,actWerewolf,replayWerewolf,isWolf,type WerewolfGame} from 
 const f=(window as any).fixture;
 HttpGateway.prototype.terminal=async (input:any)=>{
  f.calls.push(input);const r=(input.context as any).werewolf;
+ if(input.task==='werewolf-recap')return {text:(r.recap.elimination?.cause==='vote'?'第一轮把我票出去，我还没来得及解释。':'老师，我当时是按那些发言来判断的。')+'现在知道各自身份，再想想确实挺有意思。'.repeat(35)} as any;
  if(input.task==='werewolf-office')return (r.view.phase==='nominate'?{join:['p2','p3'].includes(r.view.selfId)}:r.view.phase==='direction'?{direction:'left'}:{target:r.choices[0]||null}) as any;
  if(input.task==='werewolf-council')return {opinions:r.actorIds.map((id:string)=>({id,target:r.choices[0],reason:'我想先听听他的说法。'})),...(!r.humanWolf?{target:r.choices[0]}:{})} as any;
  if(input.task==='werewolf-medicine')return {save:false,poison:null} as any;
@@ -57,6 +58,13 @@ f.wolfFinished=async(version:1|2|3=3,count=9)=>{
   g=toVote(dawn(g,target));if(replayWerewolf(g).phase==='vote')g=speakAll(exile(g,null));
  }
  g=toVote(g);g.anchor=terminalAnchor(f.w.active);g.id='finished';
+ f.w.active.terminal.werewolfGames=[g];f.w.state.characters=g.seats.filter(p=>p.id!=='player').map(p=>({...p,present:true}));
+ f.find('PersonalTerminal').setupState.openWerewolf();await nextTick();f.find('WerewolfRoom').exposed.open(g.id);await nextTick();
+};
+
+import {recapGame} from '../../helpers/werewolfRecapScenario';
+f.wolfRecap=async()=>{
+ const g={...recapGame(),id:'recap-fixture',anchor:terminalAnchor(f.w.active)};f.calls=[];
  f.w.active.terminal.werewolfGames=[g];f.w.state.characters=g.seats.filter(p=>p.id!=='player').map(p=>({...p,present:true}));
  f.find('PersonalTerminal').setupState.openWerewolf();await nextTick();f.find('WerewolfRoom').exposed.open(g.id);await nextTick();
 };

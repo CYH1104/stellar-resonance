@@ -135,3 +135,23 @@ it('allows a living white wolf to explode between other speakers without needing
  let g=elected(11,'whiteWolfKing');g=actWerewolf(g,[{type:'direction',actor:'player',direction:'left'}]);const {u}=officeSetup(g);vi.spyOn(HttpGateway.prototype,'terminal').mockImplementation(async input=>officeAnswer(input));
  expect(u.humanAction.value).toBe('');expect(u.canExplode.value).toBe(true);u.target.value=seat(g,'hunter');await u.submit('explode');expect(u.error.value).toBe('');expect(u.humanAction.value).toBe('badge');await u.submit('skip');expect(u.view.value?.phase).toBe('night');expect(u.canExplode.value).toBe(false);
 });
+
+import {recapGame} from './helpers/werewolfRecapScenario';
+it('recap speaks for every NPC including dead players, saves each entry and resumes only missing speakers',async()=>{
+ const g=recapGame(),{w,u}=officeSetup(g),calls:any[]=[];let fail=true;
+ vi.spyOn(HttpGateway.prototype,'terminal').mockImplementation(async (input:any)=>{calls.push(input);if(input.actorIds[0]==='p3'&&fail){fail=false;throw Error('offline');}return {text:input.actorIds[0]==='p3'?'首轮就把我票出去，真的没给我解释机会。':'我当时是这么想的。'};});
+ await u.recap();expect(w.active!.terminal!.werewolfGames![0].recap!.lines.map(l=>l.speaker)).toEqual(['p1','p2']);expect(u.error.value).toContain('offline');expect(u.recapSpeaker.value).toBe('');
+ u.back();u.open(g.id);await u.recap();expect(u.recapPending.value).toHaveLength(0);expect(calls.map(c=>c.actorIds[0])).toEqual(['p1','p2','p3','p3','p4','p5']);
+ expect(calls[1].context.werewolf.view.publicLog.at(-1).speaker).toBe('p1');expect(calls[2].context.werewolf.recap.elimination).toEqual({day:1,cause:'vote'});expect(calls.every(c=>c.task==='werewolf-recap'&&!c.actorIds.includes('player'))).toBe(true);
+ u.recapDraft.value='我当时真没想到。';await u.submitRecap();expect(u.canRecapPlayer.value).toBe(false);expect(u.recapLines.value.at(-1)).toEqual({speaker:'player',text:'我当时真没想到。'});expect(w.active!.terminal!.werewolfGames![0].actions).toEqual(g.actions);await u.recap();expect(calls).toHaveLength(6);
+});
+it('failed recap persistence rolls back game and memory without discarding the completed match',async()=>{
+ const {w,u}=officeSetup(recapGame()),before=JSON.stringify(w.active),spy=vi.spyOn(HttpGateway.prototype,'terminal').mockResolvedValue({text:'我当时判断错了。'});vi.mocked(w.saveTerminal).mockRejectedValue(Error('quota'));
+ await u.recap();expect(u.error.value).toContain('quota');expect(JSON.stringify(w.active)).toBe(before);expect(u.recapLines.value).toEqual([]);expect(spy).toHaveBeenCalledTimes(1);expect(u.view.value?.winner).toBe('good');
+});
+it('switching sessions cancels a late recap response without writing into either session',async()=>{
+ const {w,u}=officeSetup(recapGame()),first=w.active!,before=JSON.stringify(first);let resolve!:(v:any)=>void;
+ const spy=vi.spyOn(HttpGateway.prototype,'terminal').mockImplementation(()=>new Promise(r=>{resolve=r;}));const pending=u.recap();await vi.waitFor(()=>expect(spy).toHaveBeenCalledTimes(1));
+ const next=newSession('另一个存档',{name:'另一个我',appearance:'',personality:'',background:''},'开场');(w as any).active=next;await nextTick();resolve({text:'迟到的回复'});await pending;
+ expect(JSON.stringify(first)).toBe(before);expect(w.active!.terminal?.werewolfGames).toBeUndefined();expect(u.working.value).toBe(false);expect(w.terminalBusy).toBe(false);
+});

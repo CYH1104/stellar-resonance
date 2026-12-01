@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {actWerewolf,createWerewolf,replayWerewolf,validateWerewolf,werewolfRoles,wolfSetup,werewolfOpening,wolfRoleNames,wolfCanSelfSave,wolfRole,wolfView,wolfSpectatorView,wolfRequest,validateWolfRequest,wolfActionFromResult,type WolfRole,type WolfRequest} from '../src/domain/werewolf';
+import {actWerewolf,createWerewolf,replayWerewolf,validateWerewolf,werewolfRoles,wolfSetup,werewolfOpening,wolfRoleNames,wolfCanSelfSave,wolfRole,wolfView,wolfSpectatorView,wolfRequest,validateWolfRequest,wolfActionFromResult,wolfRecapContext,type WolfRole,type WolfRequest} from '../src/domain/werewolf';
 import {backup,parseBackup,newSession,defaults} from '../src/domain/story';
 import {createCloudSave,parseCloudSave} from '../src/domain/cloudBackup';
 import {emptyTerminal} from '../src/domain/personalTerminal';
@@ -227,6 +227,7 @@ it.each(Array.from({length:11},(_,i)=>i+6))('plays four complete %i-seat v3 game
    const next=actWerewolf(g,[a]);expect(JSON.stringify(g)).toBe(before);g=next;
   }
   expect(steps).toBeLessThan(500);validateWerewolf(g);expect(wolfSpectatorView(g).revealedRoles).toHaveLength(n);
+  for(const p of g.seats.filter(p=>p.id!=='player')){const r=wolfRequest(g,'werewolf-recap',p.id);expect(()=>validateWolfRequest(r)).not.toThrow();const c=wolfRecapContext(g,p.id);expect(c.elimination===null).toBe(replayWerewolf(g).alive.includes(p.id));if(wolfRole(g,p.id)!=='seer')expect(c.personalLog.some(l=>l.includes('我查验'))).toBe(false);if(wolfRole(g,p.id)!=='witch')expect(c.personalLog.some(l=>l.includes('我用解药')||l.includes('我用毒药'))).toBe(false);}
  }
 });
 
