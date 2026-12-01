@@ -3,7 +3,18 @@ import assert from 'node:assert/strict';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';import {resolve} from 'node:path';
 import {createLocalServer} from '../server/app.mjs';
+import {webcrypto} from 'node:crypto';
+import {runInNewContext} from 'node:vm';
 const root=resolve(import.meta.dirname,'..');
+test('visitor shell can create demo IDs on HTTP where crypto.randomUUID is unavailable',async()=>{
+ const source=await readFile(resolve(root,'server/auth-ui/preview.js'),'utf8');
+ const crypto={getRandomValues:bytes=>webcrypto.getRandomValues(bytes)};
+ const window={addEventListener(){},fetch(){}};
+ runInNewContext(source,{window,crypto});
+ const first=crypto.randomUUID();
+ assert.match(first,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+ assert.notEqual(first,crypto.randomUUID());
+});
 test('registration preview serves full shell without authentication or user data and keeps APIs protected',async()=>{
  const dir=await mkdtemp(resolve(tmpdir(),'academy-preview-test-'));const card=JSON.parse(await readFile(resolve(root,'server/example/feature-demo.json'),'utf8'));let calls=0;const app=await createLocalServer({projectRoot:root,privateDir:dir,accountDirectory:resolve(dir,'accounts'),port:0,card,authRequired:true,invitesRequired:false,fetchImpl:async()=>{calls++;throw Error('should not call model');}});const base='http://127.0.0.1:'+await app.start();
  try{const login=await fetch(base+'/login');assert.match(await login.text(),/href="\/preview"/);const response=await fetch(base+'/preview');assert.equal(response.status,200);assert.equal(response.headers.get('set-cookie'),null);const html=await response.text();assert.match(html,/\/auth\/preview.js/);assert.doesNotMatch(html,/window.__ACADEMY_ACCOUNT__=|src="\/auth\/account.js"|\blocalStorage\b/);assert.match(html,/academyPreviewIndexedDB/);assert.equal((await fetch(base+'/auth/preview.js')).status,200);
