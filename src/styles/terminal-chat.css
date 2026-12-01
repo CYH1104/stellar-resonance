@@ -51,7 +51,7 @@
 #academy-workspace .pt-send-menu{position:absolute;bottom:38px;right:0;max-width:100%;z-index:2;background:#193646;border:1px solid #577d92;border-radius:8px;padding:6px;box-shadow:0 4px 20px #0005;display:grid}
 #academy-workspace .pt .pt-send-menu button{font-size:11px!important;white-space:normal;padding:7px 9px!important;min-height:32px;border:0!important;background:transparent!important;text-align:left}
 #academy-workspace .pt .pt-send-menu button[aria-pressed=true]{color:#b9e5f9!important;background:#ffffff0d!important}
-#academy-workspace .pt .pt-composer .pt-sticker-panel,#academy-workspace .pt .pt-composer .pt-mention-picker{max-height:min(210px,27dvh);overflow:auto;border-top:1px solid #ffffff13;margin:0;padding:8px 0}
+#academy-workspace .pt .pt-composer .pt-mention-picker{max-height:min(210px,27dvh);overflow:auto;border-top:1px solid #ffffff13;margin:0;padding:8px 0}
 #academy-workspace .pt .pt-mention-picker input{width:100%;margin:0 0 5px!important}
 #academy-workspace .pt .pt-mention-picker>button{display:flex;align-items:center;gap:9px;min-height:42px;width:100%;border:0!important;background:transparent!important;padding:4px 6px!important;font-size:12px!important}
 #academy-workspace .pt-mention-picker .pt-avatar{height:28px;width:28px;border-radius:8px}
@@ -61,11 +61,6 @@
 #academy-workspace .pt .pt-reply-draft button{min-width:28px;min-height:28px;padding:0!important;border:0!important;background:transparent!important}
 #academy-workspace .pt-composer .pt-selected-sticker{padding:4px 0;flex-shrink:0}
 #academy-workspace .pt-composer .pt-selected-sticker img{width:60px;height:60px}
-#academy-workspace .pt-composer .pt-sticker-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
-#academy-workspace .pt-composer .pt-sticker-grid img{height:56px}
-#academy-workspace .pt .pt-composer .pt-sticker-grid button{min-width:0}
-#academy-workspace .pt-composer .pt-quick-emoji{display:flex;flex-wrap:wrap;gap:4px}
-#academy-workspace .pt .pt-composer .pt-quick-emoji button{min-width:32px;min-height:32px;padding:2px!important}
 #academy-workspace .pt-chat-window .pt-dock{margin:0;border-radius:0;background:#0e2434;padding:5px 4px 0}
 #academy-workspace .pt-chat-window .pt-home-indicator{width:95px;margin:4px auto 7px}
 @media(max-height:600px){#academy-workspace .pt .pt-chat-screen .pt-composer .pt-chat-input{min-height:42px!important;max-height:70px}#academy-workspace .pt-chat-screen .pt-chat-identity{min-height:54px!important}#academy-workspace .pt-chat-tools{min-height:36px!important}}
