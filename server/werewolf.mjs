@@ -5,12 +5,13 @@ import {stripReasoning} from '../src/domain/reasoning.ts';
 import {modelError} from './ai.mjs';
 
 const schemas={
+ 'werewolf-office':'只输出JSON。nominate阶段输出 {"join":true或false} 决定是否上警；election阶段输出 {"target":"choices中的候选ID或null弃票"}；badge阶段输出 {"target":"choices中的ID或null撕毁"}；direction阶段输出 {"direction":"left或right"} 选择警左或警右先发言。只根据公开信息及本人合法私密信息和性格决定，不代替他人。',
  'werewolf-council':'只输出 JSON {"opinions":[{"id":"每个行动狼人ID","target":"存活目标ID","reason":"一句理由，240字内"}],"target":"最终刀口ID"}。humanWolf=true 时不要输出顶层 target，由人类定刀；否则同一次回答同时确定最终刀口。可刀自己或狼队友，不能空刀。优先根据公开发言和票型推断有威胁的好人神职；可以制定自刀骗救、伪装银水的策略，但不知道任何好人真身份。',
  'werewolf-guard':'只输出 JSON {"target":"choices中的目标ID，或null空守"}。可守自己，不能连续守同一人；不知狼刀或女巫动作，只依据本人合法信息选择。',
  'werewolf-shoot':'只输出 JSON {"target":"choices中的存活目标ID，或null放弃"}。你已出局，当前轮到你开枪；不得指定死亡目标；猎人不知道其他人的真实身份，狼王仅知道狼队身份，不能知道未公开的好人身份。',
  'werewolf-inspect':'只输出 JSON {"target":"要查验的存活他人ID"}。只选择查验对象，不自行生成查验结果。',
- 'werewolf-medicine':'只输出 JSON {"save":false,"poison":null}。要救则 save=true，要毒则 poison=目标ID，同夜最多一瓶。仅用剩余药。没有 victim 时不能得知刀口或用解药。是否可自救严格按本局规则；新版任何夜晚均不可自救。刀口可能是狼人自刀，被救不代表好人。',
- 'werewolf-speak':'只输出 JSON {"text":"本人的一段公开发言，长短随性格和局势，上限1600字"}。只扮演 selfId，不代替别人，不冒充主持或宣布未公布的行动。结合发言、票型、本人合法私密信息和人设。用角色自己的语气说话：克制者可以只说两三句，活泼者可接话打趣，谨慎者可以犹豫或追问，但不要人人套用同一种口吻。信息不足可以直说，避免逐条复述规则、分析报告、首先其次综上、反复自报阵营。回应刚才具体某句话，不编造没发生的发言或票型，不机械堆砌口头禅。允许选择主动报身份、诈身份和说谎，禁止全知视角。lastwords 为遗言。',
+ 'werewolf-medicine':'只输出 JSON {"save":false,"poison":null}。要救则 save=true，要毒则 poison=目标ID，同夜最多一瓶。仅用剩余药。没有 victim 时不能得知刀口或用解药。是否可自救严格按本局开场规则，不同人数和版本不同。刀口可能是狼人自刀，被救不代表好人。',
+ 'werewolf-speak':'只输出 JSON {"text":"本人的一段公开发言，长短随性格和局势，上限1600字"}。只扮演 selfId，不代替别人，不冒充主持或宣布未公布的行动。结合发言、票型、本人合法私密信息和人设。用角色自己的语气说话：克制者可以只说两三句，活泼者可接话打趣，谨慎者可以犹豫或追问，但不要人人套用同一种口吻。信息不足可以直说，避免逐条复述规则、分析报告、首先其次综上、反复自报阵营。回应刚才具体某句话，不编造没发生的发言或票型，不机械堆砌口头禅。允许选择主动报身份、诈身份和说谎，禁止全知视角。lastwords 为遗言，campaign 为警长竞选发言。仅当本人为白狼王且choices非空时，可改为输出 {"explode":"choices中的目标ID"} 自爆带人；也可继续正常发言，不能同时输出text和explode。',
  'werewolf-vote':'只输出 JSON {"target":"本次 choices 里的目标ID，或null弃票"}。独立投票，不能自投；并不知道其他人的未公布选票。',
 };
 export function werewolfPlan(card,data){
@@ -29,6 +30,6 @@ export function werewolfPlan(card,data){
  ]};
 }
 export function parseWerewolfResult(content,plan){
- try{const clean=stripReasoning(content).trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i,'$1'),result=JSON.parse(clean);wolfActionFromResult(plan.request,result);if(plan.task==='werewolf-speak')result.text=wolfSpokenText(result.text,plan.request.view.players);if(plan.task==='werewolf-council')for(const opinion of result.opinions)opinion.reason=wolfSpokenText(opinion.reason,plan.request.view.players);wolfActionFromResult(plan.request,result);return result;}
+ try{const clean=stripReasoning(content).trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i,'$1'),result=JSON.parse(clean);wolfActionFromResult(plan.request,result);if(plan.task==='werewolf-speak'&&typeof result.text==='string')result.text=wolfSpokenText(result.text,plan.request.view.players);if(plan.task==='werewolf-council')for(const opinion of result.opinions)opinion.reason=wolfSpokenText(opinion.reason,plan.request.view.players);wolfActionFromResult(plan.request,result);return result;}
  catch{const e=modelError(502,'INVALID_TERMINAL_RESULT');e.reason='WEREWOLF_FORMAT_INVALID';e.retryable=false;throw e;}
 }

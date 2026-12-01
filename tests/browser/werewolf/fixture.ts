@@ -6,6 +6,7 @@ import {werewolfRoles,actWerewolf,replayWerewolf,isWolf,type WerewolfGame} from 
 const f=(window as any).fixture;
 HttpGateway.prototype.terminal=async (input:any)=>{
  f.calls.push(input);const r=(input.context as any).werewolf;
+ if(input.task==='werewolf-office')return (r.view.phase==='nominate'?{join:['p2','p3'].includes(r.view.selfId)}:r.view.phase==='direction'?{direction:'left'}:{target:r.choices[0]||null}) as any;
  if(input.task==='werewolf-council')return {opinions:r.actorIds.map((id:string)=>({id,target:r.choices[0],reason:'我想先听听他的说法。'})),...(!r.humanWolf?{target:r.choices[0]}:{})} as any;
  if(input.task==='werewolf-medicine')return {save:false,poison:null} as any;
  if(input.task==='werewolf-guard'||input.task==='werewolf-shoot'||input.task==='werewolf-vote')return {target:null} as any;
@@ -14,7 +15,7 @@ HttpGateway.prototype.terminal=async (input:any)=>{
 };
 f.wolf=async(count=8,long=false,role='villager',mode='speech',version:1|2=2)=>{
  const seats=Array.from({length:count},(_,i)=>({id:i?'npc-'+i:'player',name:i?'同伴'+i:'裴砚'}));
- const roles:WerewolfGame['roles']=version===1?['wolf','wolf','villager','villager','seer','witch']:werewolfRoles(count);roles.splice(roles.indexOf(role as any),1);roles.unshift(role as any);
+ const roles:WerewolfGame['roles']=version===1?['wolf','wolf','villager','villager','seer','witch']:werewolfRoles(count,version);roles.splice(roles.indexOf(role as any),1);roles.unshift(role as any);
  let g:WerewolfGame={version,id:'wolf-ui',at:'2026-12-01T10:00:00Z',storyDate:'星历578',anchor:terminalAnchor(f.w.active),seats,roles,actions:[]};
  if(mode==='night'&&['witch','wolf'].includes(role)){
   const target=seats.find((p,i)=>p.id!=='player'&&roles[i]==='villager')!.id,wolves=seats.filter((_,i)=>isWolf(roles[i]));
@@ -29,5 +30,33 @@ f.wolf=async(count=8,long=false,role='villager',mode='speech',version:1|2=2)=>{
   if(mode==='vote'){while(replayWerewolf(g).phase==='speech'){const s=replayWerewolf(g);g=actWerewolf(g,[{type:'speak',actor:s.order[s.index],text:'先听听大家的判断。'}]);}}
  }
  f.w.active.terminal.werewolfGames=[g];f.w.state.characters=seats.filter(p=>p.id!=='player').map(p=>({...p,present:true}));
+ f.find('PersonalTerminal').setupState.openWerewolf();await nextTick();f.find('WerewolfRoom').exposed.open(g.id);await nextTick();
+};
+
+import {scenario,dawn,speakAll,nominations,elected,exile,seat,toVote} from '../../helpers/werewolfScenario';
+f.wolfV3=async(count=9,mode='direction',long=false,role:WerewolfGame['roles'][number]='villager')=>{
+ let g=scenario(count,role);
+ if(mode!=='night'){
+  g=speakAll(dawn(g,seat(g,'wolf')));
+  if(mode==='campaign')g=nominations(g,['player','p2']);
+  else if(mode==='election')g=speakAll(nominations(g,['p2','p3']));
+  else if(mode!=='nominate'){
+   g=nominations(g,['player']);
+   if(mode==='badge')g=exile(g,'player');
+   else if(mode==='speech'||mode==='white')g=actWerewolf(g,[{type:'direction',actor:'player',direction:'left'}]);
+  }
+ }
+ if(long)for(const a of g.actions)if(a.type==='speak')a.text='请听听老师的判断，再决定这一票。\n'.repeat(40);
+ g.anchor=terminalAnchor(f.w.active);g.id='wolf-v3';g.seats=g.seats.map(p=>({...p,name:p.id==='player'?'裴砚':p.name}));
+ f.w.active.terminal.werewolfGames=[g];f.w.state.characters=g.seats.filter(p=>p.id!=='player').map(p=>({...p,present:true}));
+ f.find('PersonalTerminal').setupState.openWerewolf();await nextTick();f.find('WerewolfRoom').exposed.open(g.id);await nextTick();
+};
+f.wolfFinished=async(version:1|2|3=3,count=9)=>{
+ let g=scenario(count,'villager',version);
+ for(const target of g.seats.filter((_,i)=>isWolf(g.roles[i])).map(p=>p.id)){
+  g=toVote(dawn(g,target));if(replayWerewolf(g).phase==='vote')g=speakAll(exile(g,null));
+ }
+ g=toVote(g);g.anchor=terminalAnchor(f.w.active);g.id='finished';
+ f.w.active.terminal.werewolfGames=[g];f.w.state.characters=g.seats.filter(p=>p.id!=='player').map(p=>({...p,present:true}));
  f.find('PersonalTerminal').setupState.openWerewolf();await nextTick();f.find('WerewolfRoom').exposed.open(g.id);await nextTick();
 };

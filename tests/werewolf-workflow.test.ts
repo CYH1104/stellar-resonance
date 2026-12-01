@@ -9,7 +9,7 @@ import {actWerewolf,replayWerewolf,type WerewolfGame,type WolfRole,werewolfRoles
 import type {ViewModel} from '../src/app/useWorkspace';
 const scopes:ReturnType<typeof effectScope>[]=[];
 afterEach(()=>{scopes.splice(0).forEach(s=>s.stop());vi.restoreAllMocks();});
-function setup(roles:WolfRole[]=['villager','wolf','wolf','seer','witch','villager'],version:1|2=1){
+function setup(roles:WolfRole[]=['villager','wolf','wolf','seer','witch','villager'],version:1|2|3=1){
  const s=newSession('测试',{name:'玩家',appearance:'',personality:'',background:''},'开场');s.terminal=emptyTerminal();const ids=Array.from({length:roles.length-1},(_,i)=>String.fromCharCode(97+i));s.initial.characters=ids.map(id=>({id,name:id,present:true,identity:'学生'}));s.terminal.friends=s.initial.characters.map(a=>({id:a.id,status:'accepted',note:'',reply:''}));
  const g:WerewolfGame={version,id:'g',at:'2026-11-26T05:00:00Z',storyDate:'星历578',anchor:terminalAnchor(s),seats:['player',...ids].map(id=>({id,name:id})),roles,actions:[]};s.terminal.werewolfGames=[g];
  const p=defaults();p.terminalEnabled=true;p.terminalProfile='main';p.profiles[0].model='test-model';p.profiles[0].apiBaseUrl='https://example.test/v1';
@@ -65,7 +65,7 @@ it.each([false,true])('spent witch potions skip the API and human prompt (human=
  await u.resume();expect(u.error.value).toBe('');expect(spy.mock.calls.map(c=>(c[0] as any).task)).toEqual(['werewolf-council','werewolf-inspect']);expect(u.view.value?.phase).toBe('speech');
 });
 
-function modernRoles(role:WolfRole,n=12){const cards=werewolfRoles(n);cards.splice(cards.indexOf(role),1);return [role,...cards];}
+function modernRoles(role:WolfRole,n=12){const cards=werewolfRoles(n,2);cards.splice(cards.indexOf(role),1);return [role,...cards];}
 function modernAnswer(input:any,victim='k'){
  const r=input.context.werewolf;
  if(input.task==='werewolf-council')return {opinions:r.actorIds.map((id:string)=>({id,target:victim,reason:'根据公开信息判断'})),...(!r.humanWolf?{target:victim}:{})};
@@ -100,4 +100,38 @@ it('a later player seat pauses NPC speech at the correct turn and sends only the
  expect(calls.filter(c=>c.task==='werewolf-speak').map(c=>c.actorIds[0])).toEqual(['b','c','d','e']);
  for(const c of calls){expect(c.context.addressing.find((p:any)=>p.id==='player')).toEqual({id:'player',identity:'学院教官'});expect(JSON.stringify(c)).not.toContain('PRIVATE_BACKGROUND');}
  expect(calls[0].context.traits.find((t:any)=>t.id==='a').personality).toContain('教官');
+});
+
+// The same composable that persists real sessions drives all new office actions.
+import {scenario,seat,dawn,speakAll,nominations,exile,elected} from './helpers/werewolfScenario';
+function officeSetup(g:WerewolfGame){
+ const result=setup(g.roles,3);g={...g,anchor:terminalAnchor(result.w.active!)};result.w.active!.terminal!.werewolfGames=[g];result.w.state!.characters=g.seats.filter(p=>p.id!=='player').map(p=>({...p,present:true}));result.u.open(g.id);return result;
+}
+function officeAnswer(input:any){const r=input.context.werewolf;
+ if(input.task==='werewolf-office')return r.view.phase==='nominate'?{join:['p2','p3'].includes(r.view.selfId)}:r.view.phase==='direction'?{direction:'left'}:{target:r.choices[0]||null};
+ if(input.task==='werewolf-speak')return {text:'我想听听老师刚才的理由。'};
+ if(input.task==='werewolf-vote')return {target:null};
+ return {target:null};
+}
+it('runs nomination, campaign, election and sheriff ordering through saved human/NPC actions',async()=>{
+ const {w,u}=officeSetup(speakAll(dawn(scenario(),'p1'))),calls:any[]=[];vi.spyOn(HttpGateway.prototype,'terminal').mockImplementation(async input=>{calls.push(input);return officeAnswer(input);});
+ expect(u.humanAction.value).toBe('nominate');await u.submit('skip');expect(u.view.value?.phase).toBe('campaign');await u.resume();expect(u.humanAction.value).toBe('election');expect(u.targets.value.map(p=>p.id)).toEqual(['p2','p3']);
+ u.target.value='p2';await u.submit('choose');expect(u.view.value?.phase).toBe('direction');expect(u.view.value?.office?.sheriff).toBe('p2');await u.resume();expect(u.view.value?.phase).toBe('speech');expect(u.view.value?.speaking).toBe('p3');
+ expect(w.saveTerminal).toHaveBeenCalled();for(const c of calls){const data=JSON.stringify(c.context);expect(data).not.toMatch(/"(?:roles|actions|nominations|votes)":/);expect(c.context.werewolf.view.office).toBeDefined();}
+ u.back();u.open(w.active!.terminal!.werewolfGames![0].id);expect(u.view.value?.office?.sheriff).toBe('p2');
+});
+it('retries only the failed sheriff nominee and preserves earlier successful responses',async()=>{
+ const {w,u}=officeSetup(speakAll(dawn(scenario(),'p1')));let fail=true;const spy=vi.spyOn(HttpGateway.prototype,'terminal').mockImplementation(async input=>{if((input as any).actorIds[0]==='p3'&&fail){fail=false;throw Error('offline');}return officeAnswer(input);});
+ await u.submit('skip');expect(u.error.value).toContain('成功的行动已保存');const before=w.active!.terminal!.werewolfGames![0];expect(replayWerewolf(before).nominations.p2).toBe(true);expect(replayWerewolf(before).nominations.p3).toBeUndefined();
+ await u.resume();expect(u.view.value?.phase).toBe('campaign');expect(spy.mock.calls.filter(([r]:any)=>r.actorIds[0]==='p2')).toHaveLength(1);expect(spy.mock.calls.filter(([r]:any)=>r.actorIds[0]==='p3')).toHaveLength(2);
+});
+it('allows dead human sheriff to transfer; storage failure rolls back badge and memory updates',async()=>{
+ const {w,u}=officeSetup(exile(elected(),'player'));vi.spyOn(HttpGateway.prototype,'terminal').mockImplementation(async input=>officeAnswer(input));
+ expect(u.humanAction.value).toBe('badge');expect(u.targets.value.map(p=>p.id)).not.toContain('p1');expect(u.targets.value.map(p=>p.id)).not.toContain('player');const before=JSON.stringify(w.active);
+ vi.mocked(w.saveTerminal!).mockRejectedValueOnce(Error('disk full'));u.target.value='p4';await u.submit('choose');expect(u.error.value).toBe('disk full');expect(JSON.stringify(w.active)).toBe(before);expect(u.view.value?.office?.sheriff).toBe('player');
+ u.target.value='p4';await u.submit('choose');expect(u.error.value).toBe('');expect(u.view.value?.office?.sheriff).toBe('p4');expect(u.humanAction.value).toBe('speak');u.draft.value='请继续找狼。';await u.submit('speak');expect(u.view.value?.phase).toBe('night');
+});
+it('allows a living white wolf to explode between other speakers without needing its own turn',async()=>{
+ let g=elected(11,'whiteWolfKing');g=actWerewolf(g,[{type:'direction',actor:'player',direction:'left'}]);const {u}=officeSetup(g);vi.spyOn(HttpGateway.prototype,'terminal').mockImplementation(async input=>officeAnswer(input));
+ expect(u.humanAction.value).toBe('');expect(u.canExplode.value).toBe(true);u.target.value=seat(g,'hunter');await u.submit('explode');expect(u.error.value).toBe('');expect(u.humanAction.value).toBe('badge');await u.submit('skip');expect(u.view.value?.phase).toBe('night');expect(u.canExplode.value).toBe(false);
 });

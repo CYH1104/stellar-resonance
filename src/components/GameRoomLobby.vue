@@ -5,7 +5,7 @@ import {useGameLobby} from '../app/useGameLobby';
 import {storyGameNames,type StoryGameKind} from '../domain/storyGameInvites';
 import {gameSeatCount} from '../domain/gameRecruitment';
 import {lobbyReady,lobbyCapacity} from '../domain/gameLobby';
-import {werewolfLineup} from '../domain/werewolf';
+import {werewolfLineup,wolfSetup} from '../domain/werewolf';
 import TerminalActorAvatar from './TerminalActorAvatar.vue';
 const props=defineProps<{w:ViewModel;kind:StoryGameKind;lobbyId?:string;existingRoomId?:string;initialTitle?:string;initialStyle?:string}>();
 const emit=defineEmits<{ready:[id:string];created:[id:string];back:[]}>();
@@ -27,7 +27,7 @@ async function start(){const id=await u.start();if(id)emit('ready',id);}
  <template v-else>
   <header><h3>{{u.lobby.name}}</h3><span v-if="kind==='werewolf'">已入座 {{u.members.length}} / 16 人 · 6人起</span><span v-else>等候入座 · {{u.members.length}} / {{gameSeatCount(kind)}} 人{{lobbyCapacity(kind)>gameSeatCount(kind)?'起':''}}</span></header>
   <p v-if="kind==='werewolf'">6～16人即可开局，满16人后停止邀请。按最终入座人数自动配牌。</p>
-  <p v-if="kind==='werewolf'&&u.members.length>=6" aria-label="本局配牌">{{werewolfLineup(u.members.length)}}<br>无警长；6—7人明牌屠城，8人起暗牌屠边。</p>
+  <p v-if="kind==='werewolf'&&u.members.length>=6&&u.members.length<=16" aria-label="本局配牌">{{werewolfLineup(u.members.length)}}<br>{{wolfSetup(u.members.length).sheriff?'有警长':'无警长'}} · {{wolfSetup(u.members.length).victory==='city'?'屠城':'屠边'}} · 出局不自动翻牌。</p>
   <div class="seats"><div v-for="id in u.members" :key="id"><TerminalActorAvatar :w="w" :id="id"/><strong>{{u.name(id)}}</strong><small>已入座</small></div><div v-for="n in Math.max(0,gameSeatCount(kind)-u.members.length)" :key="'empty'+n" class="empty-seat"><span>＋</span><small>等候朋友</small></div></div>
   <template v-if="!u.lobby.targetId">
    <details v-if="space>0" open><summary>邀请我的好友</summary><p v-if="!u.available.length">暂时没有可直接邀请的好友，可以在下面拜托好友代邀。</p><form v-else @submit.prevent="direct"><label v-for="f in u.available" :key="f.id" class="friend"><input v-model="picked" type="checkbox" :value="f.id" :disabled="roomBusy||!picked.includes(f.id)&&picked.length>=space">{{f.name}}</label><button type="submit" :disabled="roomBusy||!picked.length">发送入房邀请</button></form></details>

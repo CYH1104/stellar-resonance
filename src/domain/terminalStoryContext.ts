@@ -1,6 +1,6 @@
 import {visibleGameLobbies} from './gameLobby.ts';
 import {visibleStoryGameInvites} from './storyGameInvites.ts';
-import {replayWerewolf} from './werewolf.ts';
+import {replayWerewolf,wolfIdentitySummary} from './werewolf.ts';
 import type {Session} from './contracts';
 import {stateAt} from './story.ts';
 import {memoryReady} from './memories.ts';
@@ -81,7 +81,7 @@ export function terminalGameFacts(s:Session,before=s.turns.length,audience?:stri
   if(game.invitationId&&!inviteIds.has(game.invitationId))continue;
   const knownBy=[...new Set([...game.seats.map(p=>p.id),...(game.hostId?['player']:[])])];if(!visible.anchor(game.anchor)||audience&&!factAudienceCovers(knownBy,audience))continue;
   const state=replayWerewolf(game);
-  out.push({rank:ranks.get(game.anchor.turnId)??-1,order:wolfOrder++,knownBy,text:game.storyDate+'（现实时间'+game.at+'）；参与者：'+game.seats.map(p=>p.name).join('、')+(game.hostId&&!game.seats.some(p=>p.id==='player')?'；玩家仅观战':'')+'；'+game.seats.length+'人狼人杀：'+(state.phase==='complete'?(state.winner==='wolf'?'狼人':'好人')+'阵营获胜，整场游戏已结束。':'进行到第'+state.day+'天。')+'身份和夜间私密行动未公开。'});if(wolfOrder===3)break;
+  out.push({rank:ranks.get(game.anchor.turnId)??-1,order:wolfOrder++,knownBy,text:game.storyDate+'（现实时间'+game.at+'）；参与者：'+game.seats.map(p=>p.name).join('、')+(game.hostId&&!game.seats.some(p=>p.id==='player')?'；玩家仅观战':'')+'；'+game.seats.length+'人狼人杀：'+(state.phase==='complete'?(state.winner==='wolf'?'狼人':'好人')+'阵营获胜，整场游戏已结束。':'进行到第'+state.day+'天。')+(state.phase==='complete'?wolfIdentitySummary(game,state)+'身份已经公开，可供参与者复盘；夜间私密行动细节不自动公开。':'身份和夜间私密行动未公开。')});if(wolfOrder===3)break;
  }
  party:for(const b of buckets){
   const games=[...b.games].reverse().filter(game=>{
