@@ -124,7 +124,7 @@ export function buildMessages(card,request,privateBooks=[]){
 function buildMessagesWithinContext(card, request, privateBooks,stripOutput) {
   card={...card,characters:card.characters.filter(c=>request.state?.characters?.some(a=>a.id===c.id))};
   try{request={...request,persona:normalizePersona(request.persona)};}catch{throw modelError(400,'INVALID_PERSONA');}
-  if(!text(request.input,16000,true)||!Array.isArray(request.history)||request.history.length>24||request.history.some(m=>!['user','assistant'].includes(m.role)||!text(m.content,100000))||!Array.isArray(request.memories)||request.memories.length>8||request.memories.some(m=>!text(m,6000))||!Array.isArray(request.presets)||request.presets.some(p=>!text(p,8000)))throw modelError(400,'INVALID_GENERATION_REQUEST');
+  if(!text(request.input,16000,true)||!Array.isArray(request.history)||request.history.length>24||request.history.some(m=>!['user','assistant'].includes(m.role)||!text(m.content,100000))||!Array.isArray(request.memories)||request.memories.length>8||request.memories.some(m=>!text(m,100000))||!Array.isArray(request.presets)||request.presets.some(p=>!text(p,8000)))throw modelError(400,'INVALID_GENERATION_REQUEST');
   // Committed terminal facts from the "terminal first" order: data only, never a new output protocol.
   if(request.terminalFacts!==undefined&&!text(request.terminalFacts,6000))throw modelError(400,'INVALID_GENERATION_REQUEST');
   const state=safeState(card,request),participants=conversationParticipants(card,request.persona);
