@@ -37,6 +37,17 @@ test('streamed complete header gets an isolated card with escaped text, preserve
  assert.equal(storyWithoutRainnote('【今天|教室|晴|静】\n'+text),'【今天|教室|晴|静】\n\n'+prose);
  for(const input of [prose+text,note.slice(0,-1),text.replace('Hello',' ')]){assert.equal(storyWithoutRainnote(input),input);assert.equal(rainnoteCard(input,[rule],context),undefined);}
 });
+test('story wrappers around the header survive streaming and do not promote mid-story notes',()=>{
+ for(const tag of ['content','story','maintext','正文']){
+  const decoder=new StoryDecoder();let output='';
+  for(const ch of `<${tag}>${text}</${tag}>`)output+=decoder.push(ch);
+  const card=rainnoteCard(output,[rule],context);
+  assert.ok(card?.html.includes('晨光'));
+  assert.equal(card.body,`<${tag}>\n${prose}</${tag}>`);
+  assert.equal(storyWithoutRainnote(output),card.body);
+  for(const prefix of [`<${tag}>${prose}`,'<details>','<script>','```html\n'])assert.equal(rainnoteCard(prefix+text,[rule],context),undefined);
+ }
+});
 test('disabled, unsafe, unrelated and out of scope rules never provide a card',()=>{
  for(const changes of [{disabled:true},{promptOnly:true},{findRegex:'.*'},{maxDepth:0},{replaceString:rule.replaceString+'<script>bad()</script>'},{replaceString:rule.replaceString.replace('class','onclick')},{replaceString:rule.replaceString.replace('red','$3')}])assert.equal(rainnoteCard(text,[{...rule,...changes}],{...context,depth:2}),undefined);
  for(const c of [{placement:1,scope:'display'},{placement:2,scope:'prompt'},{...context,edited:true}])assert.equal(rainnoteCard(text,[rule],c),undefined);

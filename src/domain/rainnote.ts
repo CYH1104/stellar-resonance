@@ -1,3 +1,4 @@
+import {unwrapStoryTags} from './storyMarkup.ts';
 import type {RegexContext,RegexRule} from './regex';
 
 // Match the preset's five fields, independently of its name, id and language.
@@ -14,8 +15,8 @@ export function requestsRainnote(prompt:string){
 function leadingNote(text:string){
  const start=text.indexOf('<rainnote>');
  if(start<0)return;
- // A preset may put its reasoning block or one calendar line before the header.
- const prefix=text.slice(0,start).trim().replace(/^<rainchain>[\s\S]*?<\/rainchain>\s*/,'');
+ // Check only the visible prefix. Keep the original wrappers around the remaining story.
+ const prefix=unwrapStoryTags(text.slice(0,start)).trim().replace(/^<rainchain>[\s\S]*?<\/rainchain>\s*/,'');
  if(prefix&&!/^【[^【】\n]*\|[^【】\n]*】$/.test(prefix))return;
  const end=text.indexOf('</rainnote>',start);
  if(end<0)return;
