@@ -1,3 +1,4 @@
+import {storyWithoutRainnote} from '../domain/rainnote';
 import {serializeSnapshot} from '../storage/prepareSnapshot';
 import {roundMemoryStatuses} from '../domain/roundMemoryStatus';
 import {hasForumAIResponse} from '../domain/forumReplyRouting';
@@ -554,7 +555,7 @@ export function useWorkspace() {
       const characters=npcTerminalActors(effectiveWorldbooks(preferences.worldbooks||[],session),state.characters||[],contacts);
       const actorIds=[...new Set(characters.map(a=>a.id).filter(id=>id!=='player'))];
       const stageMode=socialOnly?'story-first':mode;
-      const batch=await terminalRequest(http,{task:'main-auto',sessionId:session.id,turnId:turn.id,mode:stageMode,actorIds,input:turn.input.slice(0,2000),persona:copy(session.persona),context:{stickerNames:characterStickerNames(savedStickers.value),npcProfiles:npcRequestProfiles(effectiveWorldbooks(preferences.worldbooks||[],session),actorIds),state:{characters,player:state.player},mainContext:planned.context,story:terminalStoryExcerpt(stageMode==='story-first'?variant?.text||'':'',16000),allowSocial:planned.plan.social}},p,apiKey,connection.signal,{books:preferences.worldbooks||[],narratorName:localService.value?.narratorName,session}) as import('../domain/terminalMain').TerminalMainBatch;
+      const batch=await terminalRequest(http,{task:'main-auto',sessionId:session.id,turnId:turn.id,mode:stageMode,actorIds,input:turn.input.slice(0,2000),persona:copy(session.persona),context:{stickerNames:characterStickerNames(savedStickers.value),npcProfiles:npcRequestProfiles(effectiveWorldbooks(preferences.worldbooks||[],session),actorIds),state:{characters,player:state.player},mainContext:planned.context,story:terminalStoryExcerpt(stageMode==='story-first'?storyWithoutRainnote(variant?.text||''):'',16000),allowSocial:planned.plan.social}},p,apiKey,connection.signal,{books:preferences.worldbooks||[],narratorName:localService.value?.narratorName,session}) as import('../domain/terminalMain').TerminalMainBatch;
       connection.signal.throwIfAborted();
       if(stale()){abandon();await safePersist();return {ok:false,facts:''};}
       const current=active.value;

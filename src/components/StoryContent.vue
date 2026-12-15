@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue';
+import RainnoteFrame from './RainnoteFrame.vue';
+import {rainnoteCard} from '../domain/rainnote';
 import StoryInline from './StoryInline.vue';
 import HtmlMessageFrame from './HtmlMessageFrame.vue';
 import {stripReasoning} from '../domain/reasoning';
@@ -10,9 +12,11 @@ import {type HtmlRenderContext} from '../domain/htmlRendering';
 import {type RegexRule,type RegexContext} from '../domain/regex';
 import {storyBlocks} from '../domain/storyMarkup';
 import {committedRenderText,renderChunks} from '../domain/renderChunks';
-const props=defineProps<{text:string;streaming?:boolean;placeholder?:string;regexRules?:RegexRule[];regexContext?:RegexContext;highlighted?:boolean;htmlContext?:HtmlRenderContext;outputParsing?:OutputParsing}>();
+const props=defineProps<{text:string;rainnoteEnabled?:boolean;streaming?:boolean;placeholder?:string;regexRules?:RegexRule[];regexContext?:RegexContext;highlighted?:boolean;htmlContext?:HtmlRenderContext;outputParsing?:OutputParsing}>();
 const formatted=ref<string>(),regexErrors=ref<string[]>([]);let formattedInput='';
-const cleanText=computed(()=>stripReasoning(props.text,props.outputParsing?outputParsingTags(props.outputParsing):[]));
+const sourceText=computed(()=>stripReasoning(props.text,props.outputParsing?outputParsingTags(props.outputParsing):[]));
+const note=computed(()=>props.rainnoteEnabled?rainnoteCard(sourceText.value,props.regexRules||[],props.regexContext):undefined);
+const cleanText=computed(()=>note.value?.body??sourceText.value);
 const committed=computed(()=>committedRenderText(cleanText.value,props.streaming));
 const renderSignature=computed(()=>JSON.stringify([committed.value,!!props.streaming,props.regexRules,props.regexContext]));
 watch(renderSignature,(signature,previousSignature,cleanup)=>{const next=JSON.parse(signature),previous=previousSignature?JSON.parse(previousSignature):undefined;
@@ -28,6 +32,7 @@ const chunks=computed(()=>renderChunks(normalized.value.prose,true).map(chunk=>(
 const opened=ref(new Set<number>());function toggleBlock(index:number,event:Event){const next=new Set(opened.value);if((event.target as HTMLDetailsElement).open)next.add(index);else next.delete(index);opened.value=next;}
 </script>
 <template><div class="story-content">
+  <RainnoteFrame v-if="note" :html="note.html" />
   <template v-for="(chunk,chunkIndex) in chunks" :key="chunkIndex">
   <HtmlMessageFrame v-if="chunk.kind==='html'&&!streaming" :content="chunk.text" :context="htmlContext" :highlighted="highlighted" />
   <p v-else-if="chunk.kind==='html'" class="narrative" data-share-exclude>正在接收页面内容…</p>
@@ -45,6 +50,6 @@ const opened=ref(new Set<number>());function toggleBlock(index:number,event:Even
   </template>
   <details v-for="(block,index) in normalized.blocks" :key="'builtin-'+index" class="builtin-output-card" @toggle="toggleBlock(index,$event)"><summary>{{block.title}}</summary><p v-if="opened.has(index)" class="narrative">{{block.text}}</p></details>
   <p v-if="regexErrors.length" class="rail-note" role="status">{{regexErrors.join('；')}}</p>
-  <p v-if="!chunks.length&&!normalized.blocks.length&&placeholder" class="narrative" data-share-exclude>{{placeholder}}</p>
+  <p v-if="!note&&!chunks.length&&!normalized.blocks.length&&placeholder" class="narrative" data-share-exclude>{{placeholder}}</p>
 </div></template>
 <style scoped>.builtin-output-card{border:1px solid var(--line,#b8b1a6);border-radius:8px;padding:12px;margin:12px 0}.builtin-output-card>p{max-height:360px;overflow:auto;white-space:pre-wrap}.builtin-output-card>summary{cursor:pointer}</style>

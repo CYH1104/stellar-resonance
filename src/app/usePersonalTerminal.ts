@@ -1,3 +1,4 @@
+import {storyWithoutRainnote} from '../domain/rainnote';
 import {forumProfile,applyForumIdentityChanges} from '../domain/forumProfiles';
 import {effectiveWorldbooks} from '../domain/sessionSettings';
 import {logId} from './useFormatErrors';
@@ -124,8 +125,8 @@ function openRoom(id:string){const current=t.value.rooms.find(r=>r.id===id);if(!
   // fact/note retrieval plus their own conversation messages. Raw prose stays for
   // service tasks without a character audience. The retrieval query is the current
   // user input, not the most recent prose, so an old-event question is not drowned out.
-  const story=scoped?[]:s?.turns.filter(turn=>turn.variants[turn.selected]?.status==='complete').slice(-6).map(turn=>({input:terminalStoryExcerpt(turn.input,1200),text:terminalStoryExcerpt(turn.variants[turn.selected].text,4000)}));
-  const lastTurn=s?.turns.at(-1),lastText=lastTurn?lastTurn.variants[lastTurn.selected]?.text?.slice(-1200)||'':'';
+  const story=scoped?[]:s?.turns.filter(turn=>turn.variants[turn.selected]?.status==='complete').slice(-6).map(turn=>({input:terminalStoryExcerpt(turn.input,1200),text:terminalStoryExcerpt(storyWithoutRainnote(turn.variants[turn.selected].text),4000)}));
+  const lastTurn=s?.turns.at(-1),lastText=lastTurn?storyWithoutRainnote(lastTurn.variants[lastTurn.selected]?.text||'').slice(-1200):'';
   const recent=scoped&&s?[...terminalGameFacts(s,s.turns.length,audience),...terminalStoryFacts(s,s.turns.length,audience)].map(f=>f.text):[];
   let retrieved:string[]=[];
   if(scoped&&s){try{retrieved=(await w.scopedRecall(s,query&&query.trim()||((lastTurn?.input||'')+' '+lastText),audience)).map(m=>terminalStoryExcerpt(m.text,700));}catch(e){if(controller?.signal.aborted||operationCancelled)throw e;logTerminalActivity('终端记忆检索降级','检索未完成，保留最近已确认且符合知情范围的剧情事实。');}}
