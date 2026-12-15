@@ -15,7 +15,7 @@ export function createCloudSave(source:Session|Snapshot,preferences:Preferences,
  if('sessions' in source)assertBackupSnapshotFields(source);
  const sessions='sessions' in source?source.sessions:[source];
  const p=copy(preferences),apiDefaults=defaults();
- for(const key of ['profiles','auxiliaryProfiles','stateProfile','mainProfile','auxiliaryProfile','embeddingProfile','storyProfile','summaryProfile','suggestionsProfile','personaProfile','terminalProfile','randomEventProfile','forumReplyProfile'] as const)Object.assign(p,{[key]:apiDefaults[key]});
+ for(const key of ['profiles','auxiliaryProfiles','stateProfile','mainProfile','auxiliaryProfile','embeddingProfile','storyProfile','summaryProfile','suggestionsProfile','personaProfile','terminalProfile','terminalImageProfile','randomEventProfile','forumReplyProfile'] as const)Object.assign(p,{[key]:apiDefaults[key]});
  p.characterImages=Object.fromEntries(Object.entries(preferences.characterImages||{}).filter(([,v])=>remoteImage(v.url)));
  const cleaned=withoutEmbeddedMedia(copy(sessions)) as Session[];
  for(const session of cleaned)if(session.terminal){session.terminal.avatar=remoteImage(session.terminal.avatar);if(!session.terminal.avatar)delete session.terminal.avatarView;for(const group of session.terminal.conversations||[])if(!remoteImage(group.avatar)){group.avatar='';delete group.avatarPosition;}}
@@ -42,5 +42,12 @@ export function mergeCloudSession(current:Session,incoming:Session){const next=c
  // Imported uploads omit local terminal avatar bytes. Preserve the local display in that case.
  if(current.terminal?.avatar&&!next.terminal?.avatar){next.terminal||=emptyTerminal();next.terminal.avatar=current.terminal.avatar;next.terminal.avatarView=copy(current.terminal.avatarView);}
  for(const group of next.terminal?.conversations||[]){const old=current.terminal?.conversations.find(c=>c.id===group.id);if(old?.avatar&&!group.avatar){group.avatar=old.avatar;if(old.avatarPosition)group.avatarPosition=copy(old.avatarPosition);else delete group.avatarPosition;}}
+ // Cloud files omit local photo bytes; match stable post and photo IDs, never positions.
+ const localPhotos=new Map();
+ for(const p of current.terminalForum?.posts||[])for(const photo of p.photos||[])localPhotos.set(p.sourceKey+':'+photo.id,photo.url);
+ for(const p of current.forumPosts||[])for(const photo of p.photos||[])localPhotos.set('forum/player/'+p.id+':'+photo.id,photo.url);
+ for(const p of next.terminalForum?.posts||[])for(const photo of p.photos||[])if(!photo.url)photo.url=localPhotos.get(p.sourceKey+':'+photo.id)||'';
+ for(const p of next.forumPosts||[])for(const photo of p.photos||[])if(!photo.url)photo.url=localPhotos.get('forum/player/'+p.id+':'+photo.id)||'';
+ for(const [key,draft] of Object.entries(next.forumDrafts||{}))for(const photo of draft.photos||[])if(!photo.url)photo.url=current.forumDrafts?.[key]?.photos?.find(p=>p.id===photo.id)?.url||'';
  next.updatedAt=new Date().toISOString();return next;
 }

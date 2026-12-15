@@ -47,6 +47,27 @@ export function repairedMessages(messages,story,card,state,options={},code='INVA
 }
 
 /** Initial response plus at most three continuation requests; state is committed once. */
+function recoverTheater(raw,card,state,options){
+  const tail=[...raw.matchAll(/<theater\b[^>]*>/gi)].at(-1);
+  if(!tail||/<\/theater\s*>/i.test(raw.slice(tail.index)))return;
+  const prefix=raw.slice(0,tail.index),block=prefix.match(/<SR_STATE>([\s\S]*?)<\/SR_STATE>/i);
+  if(!block||!prefix.slice(0,block.index).trim())return;
+  try{
+    if(JSON.parse(block[1])?.schemaVersion!=='state-output-v1')return;
+    const clean=new StoryDecoder(),validationWarnings=[];
+    clean.push(prefix);
+    if(!clean.story.trim())return;
+    const out=clean.finish(card,state,{...options,validationWarnings});
+    const update=out.stateUpdate;
+    if(!update?.received||!['updated','unchanged'].includes(update.status))return;
+    if(!options.theaterSettings?.some(t=>t.enabled&&t.slot!==1&&!out.theaters?.some(s=>s.slot===t.slot)))return;
+    update.storyComplete=true;
+    update.codes.push('STATE_THEATER_TRUNCATED');
+    options.validationWarnings.push(...validationWarnings,'STATE_THEATER_TRUNCATED');
+    return out;
+  }catch{return;}
+}
+
 export async function* streamStory({card,state,options,messages,partial='',stateOnly=false,connection,profile,key,firstResponse,firstSignal,signal,fetchImpl=fetch,attemptTimeoutMs=MODEL_REQUEST_TIMEOUT_MS,onProgress}){
   options={...options,validationWarnings:[]};
   const extraTags=outputParsingTags(options.outputParsing);
@@ -83,21 +104,24 @@ export async function* streamStory({card,state,options,messages,partial='',state
     signal.throwIfAborted();
     // A preset may return only comments. Retry once with an explicit visible-story request.
     if(readError?.code==='MODEL_NO_VISIBLE_CONTENT'&&attempt===0&&maxAttempts>0&&!decoder.raw.trim()){reasoningFilter=new ReasoningFilter(extraTags);continue;}
-    if(readError)yield {type:'diagnostic',diagnostic:{kind:'generation',...diagnosticStats(),code:readError.code,attempt,stage:'rejected'}};
+    const recovered=options.singleStateCall&&!stateOnly&&!decoder.hasCompletionMarker()&&
+      (!readError||['MODEL_OUTPUT_LIMIT','MODEL_REFUSAL','MODEL_STREAM_INTERRUPTED'].includes(readError.code))
+      ?recoverTheater(decoder.raw,card,state,options):undefined;
+    if(readError&&!recovered)yield {type:'diagnostic',diagnostic:{kind:'generation',...diagnosticStats(),code:readError.code,attempt,stage:'rejected'}};
     // Compatibility may recover missing fields, but it must not turn a known
     // interrupted response into a successful turn. Keep the delivered prose and
     // let the user explicitly continue; single-call mode never issues a retry.
     if(options.singleStateCall&&!decoder.hasCompletionMarker()){
       const code=lastStats?.finishReason==='length'?'MODEL_OUTPUT_LIMIT':lastStats?.finishReason==='content_filter'?'MODEL_REFUSAL':readError?(readError.code||'MODEL_STREAM_INTERRUPTED'):undefined;
-      if(code){
+      if(code&&!recovered){
         yield {type:'diagnostic',diagnostic:{kind:'generation',...diagnosticStats(),code,attempt,stage:'rejected'}};
         if(options.captureFormatErrors&&decoder.raw.trim())yield {type:'format-error',code,raw:boundedModelRaw(decoder.raw)};
         throw readError?.code===code?readError:modelError(502,code);
       }
     }
-    if(['MODEL_OUTPUT_LIMIT','MODEL_REFUSAL','MODEL_RESPONSE_TOO_LARGE','MODEL_STATE_TOO_LARGE','INVALID_MODEL_PROFILE','MODEL_KEY_REQUIRED','MODEL_REASONING_UNCLOSED','MODEL_REASONING_ONLY','MODEL_NO_VISIBLE_CONTENT','MODEL_EMPTY_RESPONSE'].includes(readError?.code))throw readError;
+    if(!recovered&&['MODEL_OUTPUT_LIMIT','MODEL_REFUSAL','MODEL_RESPONSE_TOO_LARGE','MODEL_STATE_TOO_LARGE','INVALID_MODEL_PROFILE','MODEL_KEY_REQUIRED','MODEL_REASONING_UNCLOSED','MODEL_REASONING_ONLY','MODEL_NO_VISIBLE_CONTENT','MODEL_EMPTY_RESPONSE'].includes(readError?.code))throw readError;
     if(readError&&!decoder.raw.trim())throw readError;
-    try{const outcome=decoder.finish(card,state,attempt>0&&!repairing?{...options,dice:undefined}:options);if(options.captureFormatErrors&&options.validationWarnings.length)yield {type:'format-error',code:'STATE_COMPAT_RECOVERED',raw:decoder.raw};if(lastStats||decoder.jsonInfo)yield {type:'diagnostic',diagnostic:{kind:'generation',...decoder.jsonInfo,...diagnosticStats(),attempt,stage:'accepted'}};for(const code of options.validationWarnings)yield {type:'diagnostic',diagnostic:{kind:'generation',...diagnosticStats(),code,stage:'accepted',attempt}};yield {type:'done',outcome,raw:boundedModelRaw(decoder.raw)};return;}
+    try{const outcome=recovered??decoder.finish(card,state,attempt>0&&!repairing?{...options,dice:undefined}:options);if(options.captureFormatErrors&&options.validationWarnings.length)yield {type:'format-error',code:'STATE_COMPAT_RECOVERED',raw:decoder.raw};if(lastStats||decoder.jsonInfo)yield {type:'diagnostic',diagnostic:{kind:'generation',...decoder.jsonInfo,...diagnosticStats(),attempt,stage:'accepted'}};for(const code of options.validationWarnings)yield {type:'diagnostic',diagnostic:{kind:'generation',...diagnosticStats(),code,stage:'accepted',attempt}};yield {type:'done',outcome,raw:boundedModelRaw(decoder.raw)};return;}
     catch(error){
       if(options.captureFormatErrors&&decoder.raw.trim())yield {type:'format-error',code:error.code||'INVALID_MODEL_STATE',raw:decoder.raw};
       yield {type:'diagnostic',diagnostic:{...(error.diagnostic||{kind:'generation'}),...diagnosticStats(),code:error.code,attempt,stage:'rejected'}};

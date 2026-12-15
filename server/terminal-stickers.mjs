@@ -1,18 +1,19 @@
+import {maxAvailableStickerNames} from '../src/data/builtinStickers.ts';
 import {randomInt} from 'node:crypto';
+import {replaceTerminalStickerTags,hasTerminalStickerTag} from '../src/domain/terminalStickerTags.ts';
 const tasks=new Set(['chat','group-tick','group-welcome','main-auto','main-followup']);
 export const stickerRates=Object.freeze({never:0,rare:0.08,occasional:0.22,frequent:0.55});
-const tags=/\[表情包[：:]([^\]\r\n]{1,60})\]/gu;
 /** The model classifies each character using the same authoritative persona references
  * as dialogue. Sampling is per actor, never per message, so extra bubbles cannot reroll. */
 export function withCharacterStickers(plan,data,sample=()=>randomInt(10000)/10000){
  if(!tasks.has(plan.task))return plan;
  const raw=data.context?.stickerNames;
  if(raw===undefined)return plan;
- if(!Array.isArray(raw)||raw.length>200||raw.some(n=>typeof n!=='string'||!n.trim()||n.length>60||/[\[\]\r\n]/.test(n))||new Set(raw).size!==raw.length)throw Error('INVALID_TERMINAL_STICKERS');
+ if(!Array.isArray(raw)||raw.length>maxAvailableStickerNames||raw.some(n=>typeof n!=='string'||!n.trim()||n.length>60||/[\[\]\r\n]/.test(n))||new Set(raw).size!==raw.length)throw Error('INVALID_TERMINAL_STICKERS');
  if(!raw.length)return plan;
  const rolls=Object.fromEntries(plan.ids.map(id=>[id,sample()]));
  const context=plan.repairContext||data.context?.mainContext||{},last=new Map();
- const remember=(channel,messages,speaker)=>{for(const m of messages||[]){const id=speaker(m);if(plan.ids.includes(id))last.set(channel+'\0'+id,typeof m.text==='string'&&/\[表情包[：:]/u.test(m.text));}};
+ const remember=(channel,messages,speaker)=>{for(const m of messages||[]){const id=speaker(m);if(plan.ids.includes(id))last.set(channel+'\0'+id,typeof m.text==='string'&&hasTerminalStickerTag(m.text));}};
  remember('chat',data.context?.conversation?.messages,m=>m.sender||m.id);
  for(const g of context.groups||[])remember(g.id,g.history,m=>plan.roster?.find(a=>a.name===m.speaker)?.id||m.speaker);
  for(const p of context.privateChats||[])remember('private:'+p.participantId,p.messages,m=>m.sender);
@@ -26,7 +27,7 @@ export function filterCharacterStickers(result,plan){
  const clean=(m,channel)=>{
   if(!m||typeof m.text!=='string')return;
   const style=Object.hasOwn(stickerRates,m.stickerStyle)?m.stickerStyle:'never';delete m.stickerStyle;
-  m.text=m.text.replace(tags,(tag,name)=>{
+  m.text=replaceTerminalStickerTags(m.text,(tag,name)=>{
    if(!p||!p.names.has(name)||!Object.hasOwn(p.rolls,m.id)||p.rolls[m.id]>=stickerRates[style]||p.last.get(channel+'\0'+m.id)||used.has(m.id))return '';
    used.add(m.id);return '[表情包：'+name+']';
   }).trim();

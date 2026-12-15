@@ -1,0 +1,19 @@
+<script setup lang="ts">
+import {computed,ref,type UnwrapNestedRefs} from 'vue';
+import type {ViewModel} from '../app/useWorkspace';
+import type {usePersonalTerminal} from '../app/usePersonalTerminal';
+import {useImagePreview} from '../app/imagePreview';
+import TerminalIcon from './TerminalIcon.vue';
+const props=defineProps<{w:ViewModel;u:UnwrapNestedRefs<ReturnType<typeof usePersonalTerminal>>}>();const emit=defineEmits<{'api-settings':[]}>();
+const file=ref<HTMLInputElement>(),help=ref(false),saved=ref(false);const avatar=useImagePreview(()=>props.u.t.avatar);
+const busy=computed(()=>props.u.working||props.w.busy||props.w.terminalBusy||props.w.backupWorking);
+async function upload(event:Event){const input=event.target as HTMLInputElement;if(input.files?.[0])await props.u.uploadAvatar(input.files[0]);input.value='';}
+async function save(){saved.value=false;await props.u.saveBio();saved.value=!props.u.error;}
+</script>
+<template><section class="pt-account-settings" aria-label="终端设置">
+ <h3>个人资料</h3><div class="pt-card"><button class="pt-setting-avatar" type="button" :disabled="busy" @click="file?.click()"><span>修改头像</span><span class="pt-avatar"><img v-if="u.t.avatar" :src="avatar" :style="u.avatarStyle" alt="当前头像"><TerminalIcon v-else name="user"/></span><span>›</span></button><input ref="file" type="file" class="pt-avatar-file" accept="image/*" aria-label="导入头像文件" :disabled="busy" @change="upload">
+ <details v-if="u.t.avatar"><summary>调整头像</summary><label>头像缩放<input type="range" min="1" max="2.5" step="0.05" :value="u.avatarDraft.scale" :disabled="busy" @input="u.adjustAvatar('scale',Number(($event.target as HTMLInputElement).value))" @change="u.flushAvatar"></label><label>水平位置<input type="range" min="-30" max="30" :value="u.avatarDraft.x" :disabled="busy" @input="u.adjustAvatar('x',Number(($event.target as HTMLInputElement).value))" @change="u.flushAvatar"></label><label>垂直位置<input type="range" min="-30" max="30" :value="u.avatarDraft.y" :disabled="busy" @input="u.adjustAvatar('y',Number(($event.target as HTMLInputElement).value))" @change="u.flushAvatar"></label><button type="button" :disabled="busy" @click="u.run(()=>u.commit(t=>{t.avatar='';t.avatarView=undefined}))">恢复默认头像</button></details>
+ <label>论坛昵称<input v-model="u.nicknameDraft" aria-label="论坛昵称" maxlength="30" placeholder="填写论坛使用的昵称" @input="saved=false"></label><label>个人简介<textarea v-model="u.bioDraft" aria-label="个人简介" maxlength="160" rows="2" placeholder="写一句个人简介" @input="saved=false"/></label><button type="button" class="pt-primary" :disabled="busy" @click="save">保存资料</button><small v-if="saved" role="status">资料已保存</small></div>
+ <button type="button" class="pt-setting-row" @click="u.go('stickers')">表情包管理 <span>›</span></button><h3>角色头像</h3><div class="pt-card"><slot name="character-images"/></div>
+ <div class="pt-section-head"><h3>通讯设置</h3><button data-preview-nav type="button" class="pt-question" aria-label="通讯设置说明" :aria-expanded="help" @click="help=!help">?</button></div><div class="pt-card"><button type="button" class="pt-setting-row" @click="emit('api-settings')"><span>终端 API<small>{{u.terminalProfile?.name||'未配置'}}</small></span><span>›</span></button><div class="pt-order" role="group" aria-label="通讯顺序"><small>通讯顺序</small><button type="button" :class="{active:w.terminalOrder==='story-first'}" :disabled="busy" @click="w.setTerminalOrder('story-first')">正文 → 终端</button><button type="button" :class="{active:w.terminalOrder==='terminal-first'}" :disabled="busy" @click="w.setTerminalOrder('terminal-first')">终端 → 正文</button></div><small>手机：{{w.terminalEnabled?'已开启':'已关闭'}}</small><div v-if="help" class="pt-settings-help"><p>通讯顺序只影响下一轮起的新通讯，已有记录不变。</p><p>自动通讯会随剧情同步。终端使用上方配置的 API，可在详情中查看同步情况。</p><button type="button" :disabled="busy" @click="u.retryAutomatic">查看自动通讯同步说明</button></div></div>
+ </section></template>

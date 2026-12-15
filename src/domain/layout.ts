@@ -7,7 +7,8 @@ export function cleanLayout(value:unknown):WorkspaceLayout{
   const v=value as WorkspaceLayout,result=defaultLayout();
   for(const key of ['left','right'] as const)if(typeof v[key]==='number'&&Number.isFinite(v[key]))result[key]=Math.round(clamp(v[key],200,800));
   if(v.panels&&typeof v.panels==='object'&&!Array.isArray(v.panels))for(const [key,size] of Object.entries(v.panels).slice(0,100)){
-    if(!/^(?:player|char-[\w-]{1,100}|theater-[1-4])$/.test(key)||!size||typeof size!=='object')continue;
+    const theater=/^theater-([1-9]\d*)$/.exec(key);
+    if(!(/^(?:player|char-[\w-]{1,100})$/.test(key)||theater&&Number.isSafeInteger(Number(theater[1])))||!size||typeof size!=='object'||Array.isArray(size))continue;
     const out:PanelSize={};for(const dim of ['width','height'] as const){const n=size[dim];if(typeof n==='number'&&Number.isFinite(n))out[dim]=Math.round(clamp(n,dim==='width'?180:140,dim==='width'?1600:2000));}if(Object.keys(out).length)result.panels[key]=out;
   }
   return result;

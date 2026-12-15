@@ -4,7 +4,7 @@ import {cleanBackupArchive,cleanBackupPersona,type BackupArchive,type BackupPers
 import {refreshLocalCharacterImages} from '../app/localCharacterImages';
 import {refreshNicknameImages} from '../app/localNicknameImages';
 
-const metadata={masterPersona:'academy:master-persona:v1',homeImageFileId:'academy:master-image-file',hiddenPersonaSessionIds:'academy:persona-hidden-sessions:v1',nicknameImages:'terminal-nickname-images',characterImages:'character-images'} as const;
+const metadata={updateLogDismissedOn:'academy:update-log-dismissed:v1',masterPersona:'academy:master-persona:v1',homeImageFileId:'academy:master-image-file',hiddenPersonaSessionIds:'academy:persona-hidden-sessions:v1',nicknameImages:'terminal-nickname-images',characterImages:'character-images'} as const;
 const baselines=new WeakMap<BackupArchive,{revision:string;metadata:string}>();
 function readMetadata(){return Object.fromEntries(Object.values(metadata).map(key=>[key,accountStorage.getItem(key)])) as Record<string,string|null>;}
 async function encodeBlob(blob:Blob){const bytes=new Uint8Array(await blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));return 'data:'+(blob.type||'application/octet-stream')+';base64,'+btoa(binary);}
@@ -19,7 +19,7 @@ export async function collectWorkspaceArchive(newGameDraft?:BackupArchive['newGa
  const personas=await Promise.all(state.files.map(f=>encodeFile(f))),draft=state.draft?await encodeFile(state.draft,true):null;
  const after=await library.readBackupState();
  if(scope!==accountDatabase('backup')||state.revision!==after.revision||personaLibraryStamp(state.files,state.draft)!==personaLibraryStamp(after.files,after.draft)||JSON.stringify(meta)!==JSON.stringify(readMetadata()))throw Error('备份期间人设或设置发生变化，请重试。');
- const result=cleanBackupArchive({version:1,personas,draft,masterPersona:meta[metadata.masterPersona]?JSON.parse(meta[metadata.masterPersona]!):null,homeImageFileId:meta[metadata.homeImageFileId],hiddenPersonaSessionIds:JSON.parse(meta[metadata.hiddenPersonaSessionIds]||'[]'),nicknameImages:JSON.parse(meta[metadata.nicknameImages]||'{}'),characterImages:JSON.parse(meta[metadata.characterImages]||'{}'),...(newGameDraft?{newGameDraft}:{})});
+ const result=cleanBackupArchive({version:1,updateLogDismissedOn:JSON.parse(meta[metadata.updateLogDismissedOn]||'null'),personas,draft,masterPersona:meta[metadata.masterPersona]?JSON.parse(meta[metadata.masterPersona]!):null,homeImageFileId:meta[metadata.homeImageFileId],hiddenPersonaSessionIds:JSON.parse(meta[metadata.hiddenPersonaSessionIds]||'[]'),nicknameImages:JSON.parse(meta[metadata.nicknameImages]||'{}'),characterImages:JSON.parse(meta[metadata.characterImages]||'{}'),...(newGameDraft?{newGameDraft}:{})});
  baselines.set(result,{revision:state.revision,metadata:JSON.stringify(meta)});return result;
 }
 
@@ -45,6 +45,7 @@ export async function applyWorkspaceArchive(source:BackupArchive,mode:'replace'|
    const old=meta[metadata[field]]?(field==='homeImageFileId'?meta[metadata[field]]:JSON.parse(meta[metadata[field]]!)):null;
    if(field==='masterPersona'&&old)value=old;
    if(field==='homeImageFileId'&&old)value=old;
+   if(field==='updateLogDismissedOn'&&old)value=old;
    if(field==='hiddenPersonaSessionIds')value=[...new Set([...(old||[]),...value])];
    if(field==='nicknameImages'||field==='characterImages')value={...(old||{}),...value};
   }else if(preserveMedia&&(field==='nicknameImages'||field==='characterImages')){

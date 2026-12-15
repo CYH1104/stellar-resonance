@@ -1,4 +1,5 @@
 import {cleanNpcDraft} from './npcProfile.ts';
+import {validUpdateLogDay} from './updateLog.ts';
 import type {Persona} from './contracts';
 import {normalizePersona,blankPersona} from './persona.ts';
 import {cleanAvatarAppearance,type AvatarAppearance} from './avatarAppearance.ts';
@@ -6,7 +7,9 @@ import {cleanCharacterImages,imageUrl,type CharacterImage} from './characterImag
 
 export interface BackupPersona {id:string;name:string;persona:Persona;updatedAt:string;memo?:string;remark?:string;sourceSessionIds?:string[];avatarAppearance?:AvatarAppearance;useAsHomeImage?:boolean;portrait?:string;avatar?:string}
 export interface BackupArchive {
+ updateLogDismissedOn?:string|null;
  version:1;
+ sessionSettingsVersion?:1;
  editorDrafts?:Record<string,string>;
  personas?:BackupPersona[];
  draft?:BackupPersona|null;
@@ -36,8 +39,10 @@ export function cleanBackupPersona(v:unknown,draft=false):BackupPersona{
  return result;
 }
 export function cleanBackupArchive(v:unknown):BackupArchive{
- if(!object(v)||v.version!==1)fail();keys(v,['version','editorDrafts','personas','draft','masterPersona','homeImageFileId','hiddenPersonaSessionIds','nicknameImages','characterImages','newGameDraft']);
- const result:BackupArchive={version:1};
+ if(!object(v)||v.version!==1)fail();keys(v,['version','sessionSettingsVersion','editorDrafts','personas','draft','masterPersona','homeImageFileId','hiddenPersonaSessionIds','nicknameImages','characterImages','newGameDraft','updateLogDismissedOn']);
+ if(v.sessionSettingsVersion!==undefined&&v.sessionSettingsVersion!==1)fail();
+ // Older pages reject this extension instead of silently dropping per-save configuration.
+ const result:BackupArchive={version:1,sessionSettingsVersion:1};
  if(v.editorDrafts!==undefined)result.editorDrafts=cleanEditorDrafts(v.editorDrafts);
  if(v.personas!==undefined){if(!Array.isArray(v.personas))fail();result.personas=v.personas.map((p:unknown)=>cleanBackupPersona(p));if(new Set(result.personas.map(p=>p.id)).size!==result.personas.length)fail();}
  if(v.draft!==undefined)result.draft=v.draft===null?null:cleanBackupPersona(v.draft,true);
@@ -45,6 +50,7 @@ export function cleanBackupArchive(v:unknown):BackupArchive{
  if(v.hiddenPersonaSessionIds!==undefined)result.hiddenPersonaSessionIds=ids(v.hiddenPersonaSessionIds);
  if(v.homeImageFileId!==undefined){if(v.homeImageFileId!==null&&!safeId(v.homeImageFileId))fail();result.homeImageFileId=v.homeImageFileId;}
  if(v.nicknameImages!==undefined){if(!object(v.nicknameImages))fail();result.nicknameImages={};for(const [name,url] of Object.entries(v.nicknameImages)){if(!name.trim()||name.length>80||['__proto__','prototype','constructor'].includes(name)||typeof url!=='string')fail();try{result.nicknameImages[name]=imageUrl(url);}catch{fail();}}}
+ if(v.updateLogDismissedOn!==undefined){if(v.updateLogDismissedOn!==null&&!validUpdateLogDay(v.updateLogDismissedOn))fail();result.updateLogDismissedOn=v.updateLogDismissedOn;}
  if(v.characterImages!==undefined)result.characterImages=cleanCharacterImages(v.characterImages);
  if(v.newGameDraft!==undefined){const d=v.newGameDraft;if(!object(d))fail();keys(d,['title','opening','wish','persona']);if(['title','opening','wish'].some(k=>typeof d[k]!=='string'))fail();result.newGameDraft={title:d.title,opening:d.opening,wish:d.wish,persona:personaText(d.persona,false)};}
  return result;

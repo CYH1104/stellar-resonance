@@ -1,3 +1,6 @@
+import {cleanTheaters} from '../domain/theaters';
+import {markTheaterLayout,updateTheaterDefaults,sessionTheaters,effectiveWorldbooks,type SessionConfigurationChange,type WorldbookEntryStates} from '../domain/sessionSettings';
+import type {TheaterSetting} from '../domain/contracts';
 import {presetOutputParsing} from '../domain/outputParsing';
 import {computed,reactive,ref,watch,onScopeDispose} from 'vue';
 import type {ViewModel} from './useWorkspace';
@@ -19,21 +22,29 @@ export function useConfigurationDraft(base:ViewModel){
  const forumController:AbortController|undefined=undefined;
  const originals=ref(copy(base.preferences)),keyOriginals=ref(copy(base.credentials));let rememberOriginal=base.rememberApiKeys;
  const bindingDrafts=reactive<Record<string,string[]>>({}),bindingOriginals=reactive<Record<string,string[]>>({});
+ const theaterDrafts=reactive<Record<string,TheaterSetting[]>>({}),theaterOriginals=reactive<Record<string,TheaterSetting[]|undefined>>({});
+ const entryDrafts=reactive<Record<string,WorldbookEntryStates>>({}),entryOriginals=reactive<Record<string,WorldbookEntryStates>>({});
+ const sessionDirty=(id:string)=>!same(bindingDrafts[id],bindingOriginals[id])||!same(theaterDrafts[id],theaterOriginals[id])||!same(entryDrafts[id],entryOriginals[id]);
  const editors=new Map<string,{dirty:()=>boolean;save:()=>Promise<void>;discard:()=>Promise<void>}>();const editorRevision=ref(0);
  function registerEditor(id:string,editor:{dirty:()=>boolean;save:()=>Promise<void>;discard:()=>Promise<void>}){editors.set(id,editor);editorRevision.value++;return()=>{editors.delete(id);editorRevision.value++;};}
  const preferencesDirty=computed(()=>[...new Set([...Object.keys(preferences),...Object.keys(originals.value)])].some(key=>!same((preferences as any)[key],(originals.value as any)[key])));
- const dirty=computed(()=>{void editorRevision.value;return preferencesDirty.value||!same(credentials,keyOriginals.value)||rememberApiKeys.value!==rememberOriginal||Object.keys(bindingDrafts).some(id=>!same(bindingDrafts[id],bindingOriginals[id]))||[...editors.values()].some(e=>e.dirty());});
+ const dirty=computed(()=>{void editorRevision.value;return preferencesDirty.value||!same(credentials,keyOriginals.value)||rememberApiKeys.value!==rememberOriginal||Object.keys(bindingDrafts).some(sessionDirty)||[...editors.values()].some(e=>e.dirty());});
  const saving=ref(false),error=ref('');
- function reset(){for(const key of Object.keys(preferences))if(!Object.hasOwn(base.preferences,key))delete (preferences as any)[key];Object.assign(preferences,copy(base.preferences));for(const k of Object.keys(credentials))delete credentials[k];Object.assign(credentials,copy(base.credentials));rememberApiKeys.value=base.rememberApiKeys;rememberOriginal=base.rememberApiKeys;originals.value=copy(base.preferences);keyOriginals.value=copy(base.credentials);for(const k of Object.keys(bindingDrafts))delete bindingDrafts[k];for(const k of Object.keys(bindingOriginals))delete bindingOriginals[k];error.value='';}
+ function reset(){for(const key of Object.keys(preferences))if(!Object.hasOwn(base.preferences,key))delete (preferences as any)[key];Object.assign(preferences,copy(base.preferences));for(const k of Object.keys(credentials))delete credentials[k];Object.assign(credentials,copy(base.credentials));rememberApiKeys.value=base.rememberApiKeys;rememberOriginal=base.rememberApiKeys;originals.value=copy(base.preferences);keyOriginals.value=copy(base.credentials);for(const k of Object.keys(bindingDrafts))delete bindingDrafts[k];for(const k of Object.keys(bindingOriginals))delete bindingOriginals[k];for(const rows of [theaterDrafts,theaterOriginals,entryDrafts,entryOriginals])for(const k of Object.keys(rows))delete rows[k];error.value='';}
  watch(()=>[base.loading,base.backupWorking],()=>{if(!base.loading&&!base.backupWorking)reset();});
  // The draft baseline travels with the write so it is re-merged against live state at write time, not before it.
  function origin(){return {preferences:copy(originals.value),credentials:copy(keyOriginals.value)};}
  // Only the snapshot may clear the dirty flag: anything typed after the write started is still unsaved.
- function markSaved(saved:Preferences,savedKeys:Record<string,string>,savedRemember:boolean,bindings:{id:string;ids:string[]}[]){
+ function markSaved(saved:Preferences,savedKeys:Record<string,string>,savedRemember:boolean,bindings:SessionConfigurationChange[]){
   originals.value=copy(saved);keyOriginals.value=copy(savedKeys);rememberOriginal=savedRemember;
-  for(const binding of bindings)bindingOriginals[binding.id]=copy(binding.ids);
+  for(const binding of bindings){bindingOriginals[binding.id]=copy(binding.ids);if(binding.theaterSettings){
+   // The next optimistic check must use the same normalized value as storage.
+   const normalized=cleanTheaters(binding.theaterSettings);
+   if(same(theaterDrafts[binding.id],binding.theaterSettings))theaterDrafts[binding.id]=copy(normalized);
+   theaterOriginals[binding.id]=copy(normalized);
+  }if(binding.worldbookEntryStates)entryOriginals[binding.id]=copy(binding.worldbookEntryStates);}
  }
- function snapshotKeys(){return Object.entries(bindingDrafts).filter(([id,ids])=>!same(ids,bindingOriginals[id])).map(([id,ids])=>({id,ids:copy(ids),before:bindingOriginals[id]}));}
+ function snapshotKeys():SessionConfigurationChange[]{return Object.entries(bindingDrafts).filter(([id])=>sessionDirty(id)).map(([id,ids])=>({id,ids:copy(ids),before:copy(bindingOriginals[id]),...(!same(theaterDrafts[id],theaterOriginals[id])?{theaterSettings:copy(theaterDrafts[id]),beforeTheaterSettings:copy(theaterOriginals[id])}:{}),...(!same(entryDrafts[id],entryOriginals[id])?{worldbookEntryStates:copy(entryDrafts[id]),beforeWorldbookEntryStates:copy(entryOriginals[id])}:{})}));}
  /** The whole draft is captured before the first await; the live draft keeps changing while the write is in flight. */
  async function save(){
   if(saving.value)return false;saving.value=true;error.value='';
@@ -42,8 +53,15 @@ export function useConfigurationDraft(base:ViewModel){
    // then leave any edits made during network/storage awaits dirty for the next save.
    for(const editor of editors.values())if(editor.dirty())await editor.save();
    const wanted={preferences:copy(preferences),credentials:copy(credentials),remember:rememberApiKeys.value,bindings:snapshotKeys()};
+   const previousDefaults=copy(wanted.preferences.theaters??[]);
+   for(const change of wanted.bindings){
+    if(!change.theaterSettings||!change.beforeTheaterSettings)continue;
+    markTheaterLayout(change.theaterSettings);
+    wanted.preferences.theaters=updateTheaterDefaults(wanted.preferences.theaters,change.beforeTheaterSettings,change.theaterSettings);
+   }
    const next=mergeConfiguration(base.preferences,originals.value,wanted.preferences),keys=mergeCredentials(base.credentials,keyOriginals.value,wanted.credentials);
    await base.commitConfiguration(next,keys,wanted.remember,wanted.bindings,{origin:origin()});
+   if(!same(previousDefaults,wanted.preferences.theaters)&&same(preferences.theaters??[],previousDefaults)&&wanted.preferences.theaters)preferences.theaters=copy(wanted.preferences.theaters);
    markSaved(wanted.preferences,wanted.credentials,wanted.remember,wanted.bindings);return true;
   }catch(e){error.value=base.problem=message(e);return false;}finally{saving.value=false;}
  }
@@ -59,7 +77,7 @@ export function useConfigurationDraft(base:ViewModel){
  const storyProfile=computed(()=>storyApi(preferences));const profile=(id:string)=>preferences.profiles.find(p=>p.id===id)||preferences.profiles[0];
  function message(e:unknown){const key=httpNoticeKeyOf(e);return (key?noticeTextFor(key):undefined)||(e instanceof Error?e.message:'操作失败');}
  function download(name:string,text:string){const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-   function addProfile(){if(preferences.profiles.length>=30){problem.value='接口总数最多30个，请先移除不需要的副 API。';return '';}const id=uid();preferences.profiles.push({id,name:`副 API ${(preferences.auxiliaryProfiles?.length||0)+1}`,providerId:'approved-provider',model:'',temperature:0.7,maxTokens:32000});(preferences.auxiliaryProfiles||=[]).push(id);preferences.auxiliaryProfile=preferences.auxiliaryProfiles[0]||preferences.mainProfile;return id;}
+   function addProfile(){if(preferences.profiles.length>=30){problem.value='接口总数最多30个，请先移除不需要的副 API。';return '';}const id=uid();preferences.profiles.push({id,name:`副 API ${(preferences.auxiliaryProfiles?.length||0)+1}`,providerId:'approved-provider',model:'',temperature:0.7,maxTokens:32000,stream:true});(preferences.auxiliaryProfiles||=[]).push(id);preferences.auxiliaryProfile=preferences.auxiliaryProfiles[0]||preferences.mainProfile;return id;}
   function removeProfile(id:string){if(id===preferences.mainProfile||id===preferences.embeddingProfile)return;preferences.profiles=preferences.profiles.filter(p=>p.id!==id);delete credentials[id];preferences.auxiliaryProfiles=(preferences.auxiliaryProfiles||[]).filter(value=>value!==id);preferences.auxiliaryProfile=preferences.auxiliaryProfiles[0]||preferences.mainProfile;for(const task of textApiTasks)if(preferences[task.field]===id)preferences[task.field]=preferences.mainProfile;if(preferences.suggestionsProfile===id)preferences.suggestionsProfile=preferences.mainProfile;if(preferences.randomEventProfile===id)preferences.randomEventProfile=preferences.mainProfile;if(preferences.forumReplyProfile===id){preferences.forumReplyProfile=preferences.mainProfile;forumController?.abort();}}
   function moveAuxiliary(index:number,offset:number){const ids=preferences.auxiliaryProfiles||[],to=index+offset;if(to<0||to>=ids.length||busy.value)return;[ids[index],ids[to]]=[ids[to],ids[index]];preferences.auxiliaryProfile=ids[0]||preferences.mainProfile;}
   function importPreset(text:string,filename?:string,disabledIndices?:number[]){if(busy.value||backupWorking.value)return;try{const result=importTavernPreset(text,filename,{preserveOutputs:true});if(disabledIndices)confirmPresetCompatibility(result.entries,disabledIndices);if((preferences.regexRules?.length||0)+result.regexRules.length>500)throw Error('正则规则最多500条');preferences.presets.push(...result.entries);(preferences.regexRules||=[]).push(...result.regexRules);preferences.activePreset=result.id;(preferences.presetOutputParsing||={})[result.id]=result.outputParsing;(preferences.presetParameters||={})[result.id]={...cleanSampling(taskApi(preferences,'story')||profile(preferences.mainProfile)),maxTokens:32000,...result.parameters};presetWarnings.value=result.warnings;problem.value='';notice.value=`已导入 ${result.name}，共 ${result.entries.length} 条；采样参数与当前预设单独保存，切换预设会一并切换。`;}catch(e){problem.value=message(e);}}
@@ -72,11 +90,20 @@ export function useConfigurationDraft(base:ViewModel){
   function duplicatePresetSet(){if(busy.value||backupWorking.value)return;const sourcePreset=currentPreset.value;const rules=copy((preferences.regexRules||[]).filter(r=>r.setId===sourcePreset));const rows=copy(presetEntries.value),params=copy(presetParameters.value),id=uid(),name=(presetSets.value.find(s=>s.id===currentPreset.value)?.name||'预设')+'（副本）';preferences.presets.push(...rows.map(p=>({...p,id:uid(),setId:id,setName:name})));(preferences.presetParameters||={})[id]=params;(preferences.presetOutputParsing||={})[id]=presetOutputParsing(preferences,sourcePreset);(preferences.regexRules||=[]).push(...rules.map(r=>({...r,id:uid(),setId:id})));preferences.activePreset=id;}
   function removePresetEntry(id:string){if(busy.value||backupWorking.value)return;const p=presetEntries.value.find(p=>p.id===id);if(!p||pinnedPromptIds.includes(p.identifier||''))return;preferences.presets=preferences.presets.filter(p=>p.id!==id);}
 
- const draftSessions=computed(()=>base.sessions.map(s=>{if(!bindingDrafts[s.id]){bindingDrafts[s.id]=copy(s.worldbookIds||[]);bindingOriginals[s.id]=copy(s.worldbookIds||[]);}return Object.defineProperty({...s},'worldbookIds',{enumerable:true,get:()=>bindingDrafts[s.id],set:(ids:string[])=>bindingDrafts[s.id]=ids});}));
+ const draftSessions=computed(()=>base.sessions.map(s=>{
+  if(bindingDrafts[s.id]===undefined||!Object.hasOwn(bindingDrafts,s.id)){
+   bindingDrafts[s.id]=copy(s.worldbookIds||[]);bindingOriginals[s.id]=copy(s.worldbookIds||[]);
+   theaterDrafts[s.id]=copy(sessionTheaters(s,base.preferences));theaterOriginals[s.id]=copy(sessionTheaters(s,base.preferences));
+   entryDrafts[s.id]=copy(s.worldbookEntryStates||{});entryOriginals[s.id]=copy(s.worldbookEntryStates||{});
+  }
+  return Object.defineProperties({...s},{worldbookIds:{enumerable:true,get:()=>bindingDrafts[s.id],set:(ids:string[])=>bindingDrafts[s.id]=ids},theaterSettings:{enumerable:true,get:()=>theaterDrafts[s.id],set:(v:TheaterSetting[])=>theaterDrafts[s.id]=v},worldbookEntryStates:{enumerable:true,get:()=>entryDrafts[s.id],set:(v:WorldbookEntryStates)=>entryDrafts[s.id]=v}});
+ }));
  const active=computed(()=>draftSessions.value.find(s=>s.id===base.active?.id));
+ const theaterSettings=computed({get:()=>sessionTheaters(active.value,preferences),set:(v:TheaterSetting[])=>{if(active.value)active.value.theaterSettings=copy(v);else preferences.theaters=copy(v);}});
+ const effectiveBooks=computed(()=>effectiveWorldbooks(preferences.worldbooks||[],active.value||{worldbookIds:preferences.defaultWorldbookIds}));
  const lore=useWorldbooks(preferences,active,()=>draftSessions.value,()=>base.backupWorking,async()=>{},s=>base.problem=s,s=>base.notice=s,download);
  async function saveOrThrow(){if(!await save())throw Error(error.value||'设置未保存');}
- const overrides=reactive({preferences,credentials,rememberApiKeys,presetSets,currentPreset,presetEntries,presetParameters,presetWarnings,storyProfile,auxiliaryProfiles:computed(()=>auxiliaryApis(preferences)),...lore,addProfile,removeProfile,moveAuxiliary,importPreset,exportPreset,addPresetSet,addPresetEntry,removePresetSet,movePresetTo,movePreset,duplicatePresetSet,removePresetEntry,connectProfile,save:saveOrThrow,
+ const overrides=reactive({active,theaterSettings,effectiveBooks,preferences,credentials,rememberApiKeys,presetSets,currentPreset,presetEntries,presetParameters,presetWarnings,storyProfile,auxiliaryProfiles:computed(()=>auxiliaryApis(preferences)),...lore,addProfile,removeProfile,moveAuxiliary,importPreset,exportPreset,addPresetSet,addPresetEntry,removePresetSet,movePresetTo,movePreset,duplicatePresetSet,removePresetEntry,connectProfile,save:saveOrThrow,
  fetchModels:(p:Profile,signal:AbortSignal,kind?:'embedding')=>base.fetchModels(p,signal,kind,credentials[p.id]||''),testProfile:(p:Profile,embedding:boolean,signal:AbortSignal)=>base.testProfile(p,embedding,signal,credentials[p.id]||''),apiSelectable:(p:Profile)=>!apiFieldIssues(p,credentials[p.id]||'').length,
  connectionReady:(p:Profile)=>{const current=base.preferences.profiles.find(x=>x.id===p.id);return !!current&&same(p,current)&&credentials[p.id]===base.credentials[p.id]&&base.connectionReady(current);},
  setRememberApiKeys:async(v:boolean)=>{rememberApiKeys.value=v;},clearApiKeys:async()=>{for(const id of Object.keys(credentials))delete credentials[id];},

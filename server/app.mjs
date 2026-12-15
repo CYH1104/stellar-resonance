@@ -1,3 +1,8 @@
+import {summarizePersonaPortrait,generatePersonaPortrait} from './persona-portrait.mjs';
+import {imageTimeoutSeconds} from '../src/domain/imageTimeout.ts';
+import {generateTerminalImage} from './terminal-images.mjs';
+import {createAssetResponder,createTerminalShell,hashedAsset} from './web-assets.mjs';
+import {createStickerImageSource} from './sticker-image.mjs';
 import {completeUserPersona} from './user-persona.mjs';
 import {buildOpeningMessages,parseOpeningResult} from './opening-generation.mjs';
 import {cleanOutputParsing,outputParsingTags} from '../src/domain/outputParsing.ts';
@@ -44,11 +49,14 @@ import {createAccounts} from './accounts.mjs';
 import {createEditorGateway} from './editor-gateway.mjs';
 import {randomEventMessages,parseRandomEvent} from './random-events.mjs';
 import {forumReplyMessages,parseForumReply,forumThreadMessages,parseForumThread} from './forum.mjs';
+import {forumActivityMessages,parseForumActivity} from './forum-activity.mjs';
 import {stripReasoning} from '../src/domain/reasoning.ts';
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg'};
 const safeString=(value,max)=>typeof value==='string'&&value.length<=max;
 
-export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,card,host='127.0.0.1',publicOrigin='',authRequired=host!=='127.0.0.1',privateDir=resolve(projectRoot,'server/private'),accountDirectory,invitesRequired=true,editorPort=8808,channel='test',instanceName='',releaseDir='',identityRoot='',relayLookup}){
+import {publicUpdateNotice} from './update-notice.mjs';
+
+export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,stickerImageFetch=fetch,stickerImageLookup,card,host='127.0.0.1',publicOrigin='',authRequired=host!=='127.0.0.1',privateDir=resolve(projectRoot,'server/private'),accountDirectory,invitesRequired=true,editorPort=8808,channel='test',instanceName='',releaseDir='',identityRoot='',stateDir=''}){
   let external;
   if(publicOrigin){external=new URL(publicOrigin);if(!['http:','https:'].includes(external.protocol)||external.username||external.password||external.pathname!=='/'||external.search||external.hash)throw Error('INVALID_PUBLIC_ORIGIN');}
   if(host!=='127.0.0.1'&&(!external||!authRequired))throw Error('PUBLIC_SERVER_REQUIRES_ORIGIN_AND_AUTH');
@@ -67,18 +75,19 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
   const privateBooks=await loadPrivateWorldbooks(projectRoot,dataDir);
   const baseSource=source;
   const editorStore=card?null:createEditorStore(projectRoot,source,{directory:dataDir});
+  const sendAsset=createAssetResponder();let shellPromise;
+  const getTerminalShell=()=>shellPromise??=readFile(resolve(runtimeRoot,'星穹游戏终端 (1).html'),'utf8').then(createTerminalShell).catch(error=>{shellPromise=undefined;throw error;});
   const dist=await realpath(resolve(runtimeRoot,'dist')),dataset=`world-card-v1-pro-${source.source.sha256.slice(0,16)}`;
   // 身份仍按真实项目根计算：从发布快照运行的实例必须和部署脚本、启动器认出彼此。
   const projectId=createHash('sha256').update(identityRoot||projectRoot).digest('hex').slice(0,16),instance=randomBytes(16).toString('hex');
   const accounts=authRequired?await createAccounts({directory:accountDir,requireInvite:invitesRequired}):null;
-  const relayPolicy=createRelayPolicy(resolve(accountDir,'relay-policy.json'),{
-    required:authRequired,enabled:channel!=='test',publicOnly:authRequired&&!!external&&channel==='stable',lookup:relayLookup,
-  });
+  const relayPolicy=createRelayPolicy(resolve(accountDir,'relay-policy.json'),{required:authRequired,enabled:channel!=='test'});
   fetchImpl=relayPolicy.guard(fetchImpl);
   const editorGateway=await createEditorGateway({projectRoot:runtimeRoot,privateDir:dataDir,editorPort,accounts,relayPolicy,editorCookie,gameOrigin:()=>external?.origin||`http://127.0.0.1:${server.address()?.port||port}`,protectedAccess:authRequired,secure:external?.protocol==='https:'});
   const capabilities={continue:true,keyRequired:true,embeddings:true,terminal:terminalEnabled,channel};
 
   const theaterShares=createTheaterShares(resolve(dataDir,'theater-shares'));
+  const stickerImages=createStickerImageSource({fetchImpl:stickerImageFetch,lookup:stickerImageLookup});
   const sessions=new Map(),cookieName=`stellar_${projectId}${cookieSuffix}`,accountCookie=`academy_account_${projectId}${cookieSuffix}`;
   const accountTokenOf=request=>request.headers.cookie?.split(';').map(p=>p.trim()).find(p=>p.startsWith(accountCookie+'='))?.slice(accountCookie.length+1);
   const worldName=source.world.greeting?.[0]?.match(/欢迎您，(.+?)第/)?.[1]||'';
@@ -117,11 +126,12 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
       const account=accounts?.user(accountToken);
       const setAccountCookie=(value,age=604800)=>response.setHeader('Set-Cookie',`${accountCookie}=${value}; HttpOnly; SameSite=Strict; Path=/${age===null?'':`; Max-Age=${age}`}${external?.protocol==='https:'?'; Secure':''}`);
       response.setHeader('Cache-Control','no-store');
+      if(path==='/update-notice.json'&&request.method==='GET'){json(response,200,await publicUpdateNotice(stateDir,channel,releaseId));return;}
       if(path==='/api/health'&&request.method==='GET'){json(response,200,{app:'stellar-resonance-local',version:'0.20.5',runtime:'local-card',dataset,projectId,instance,pid:process.pid,accountsRequired:!!accounts,channel,terminal:terminalEnabled,instanceName:instanceLabel,port:currentPort,release:releaseId});return;}
       const authFiles={'/auth/preview.js':['preview.js','text/javascript'],'/reset':['reset.html','text/html'],'/auth/reset.js':['reset.js','text/javascript'],'/auth/manage.js':['manage.js','text/javascript'],'/login':['login.html','text/html'],'/auth/login.css':['login.css','text/css'],'/auth/login.js':['login.js','text/javascript'],'/auth/account.js':['account.js','text/javascript'],'/auth/editor-login.js':['editor-login.js','text/javascript'],'/auth/boot.js':['boot.js','text/javascript'],'/auth/boot.css':['boot.css','text/css']};
       if(authFiles[path]&&['GET','HEAD'].includes(request.method)){
         if(path==='/login'&&(!accounts||account)){response.writeHead(302,{Location:'/terminal'});response.end();return;}
-        const [file,type]=authFiles[path];response.writeHead(200,{'Content-Type':type+'; charset=utf-8',...(['/login','/reset'].includes(path)?{'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",'X-Frame-Options':'DENY'}:{})});response.end(request.method==='HEAD'?undefined:await readFile(resolve(runtimeRoot,'server/auth-ui',file)));return;
+        const [file,type]=authFiles[path];if(['/login','/reset'].includes(path)){response.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");response.setHeader('X-Frame-Options','DENY');}await sendAsset(request,response,await readFile(resolve(runtimeRoot,'server/auth-ui',file)),{type:type+'; charset=utf-8'});return;
       }
       if(path==='/editor'||path.startsWith('/editor/')){await editorGateway(request,response,path);return;}
       if(path.startsWith('/api/auth/')){
@@ -158,6 +168,14 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
       if(path==='/api/bootstrap'&&request.method==='GET'){authorize(request,response);json(response,200,{runtime:'local-card',developerMode:developerAllowed(account),dataset,name:worldName,narratorName:source.world.name||'星穹学院',capabilities,greeting:source.world.greeting,characters:[],majorCharacters:source.characters.filter(c=>majorCharacter(c.name)).map(({id,name,img})=>({id,name,...(img?{img}: {})})),characterFacts:source.characters.filter(c=>c.primaryGender||identityOf(c)||abilityOf(c)||mentalPowerLevelOf(c)).map(c=>({id:c.id,primaryGender:c.primaryGender||'',...(identityOf(c)?{identity:identityOf(c)}:{}),...(abilityOf(c)?{ability:abilityOf(c)}:{}),...(mentalPowerLevelOf(c)?{mentalPowerLevel:mentalPowerLevelOf(c)}:{})})),places:source.places.map(p=>({id:p.id,name:p.name,area:p.area,px:p.px,py:p.py})),counts:{characters:source.characters.length,departments:source.world.departments.length,places:source.places.length},missing:source.missing});return;}
       if(path==='/api/access'&&request.method==='POST'){await body(request);authorize(request,response);json(response,200,{capabilities});return;}
       if(path==='/api/cloud-backup'&&request.method==='POST'){session(request);const data=await body(request,12*1024*1024);json(response,200,await cloudBackup(data));return;}
+      if(path==='/api/sticker-image'){
+        session(request);if(request.method!=='GET')throw modelError(405,'GET_REQUIRED');
+        const params=new URL(request.url,'http://localhost').searchParams;
+        if(params.getAll('url').length!==1||[...params.keys()].some(key=>key!=='url'))throw modelError(400,'INVALID_STICKER_IMAGE_URL');
+        const controller=new AbortController(),abort=()=>controller.abort();response.once('close',abort);
+        try{const {bytes,type}=await stickerImages.read(params.get('url'),{signal:controller.signal});await sendAsset(request,response,bytes,{type,headers:{'Cache-Control':'private, no-store','Cross-Origin-Resource-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; sandbox"}});}
+        finally{response.removeListener('close',abort);}return;
+      }
       if(path.startsWith('/api/')){
         if(request.method!=='POST')throw modelError(405,'POST_REQUIRED');const current=session(request),data=await body(request);
         if(path==='/api/theater-shares'||path==='/api/theater-shares/lookup'){json(response,200,await theaterShares(path.endsWith('/lookup')?'lookup':'create',data,account?.id||'local'));return;}
@@ -201,9 +219,25 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
             json(response,200,{kind:'text',durationMs:Math.round(performance.now()-started),visibleChars});
           }return;
         }
+        if(path==='/api/persona-portrait-prompt'||path==='/api/persona-portrait-image'){
+          const image=path.endsWith('-image');
+          if(image)try{imageTimeoutSeconds(data.timeoutSeconds);}catch{throw modelError(400,'INVALID_IMAGE_TIMEOUT');}
+          const selected=await connection(current,data),controller=new AbortController(),abort=()=>controller.abort();response.once('close',abort);
+          const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(image?imageTimeoutSeconds(data.timeoutSeconds)*1000:MODEL_REQUEST_TIMEOUT_MS)]);
+          try{const options={...data,connection:selected,signal,fetchImpl,imageSource:stickerImages};json(response,200,await(image?generatePersonaPortrait(options):summarizePersonaPortrait(options)));}
+          catch(error){if(signal.reason?.name==='TimeoutError')throw modelError(504,image?'PERSONA_IMAGE_TIMEOUT':'MODEL_TIMEOUT');throw error;}
+          finally{response.removeListener('close',abort);}return;
+        }
+        if(path==='/api/terminal-forum-image'){
+          if(!terminalEnabled)throw modelError(403,'TERMINAL_DISABLED');
+          try{imageTimeoutSeconds(data.timeoutSeconds);}catch{throw modelError(400,'INVALID_IMAGE_TIMEOUT');}
+          const selected=await connection(current,data),controller=new AbortController(),abort=()=>controller.abort();response.once('close',abort);
+          const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(imageTimeoutSeconds(data.timeoutSeconds)*1000)]);
+          try{json(response,200,await generateTerminalImage({connection:selected,profile:data.profile,key:data.key,request:data.request,characterNames:source.characters.map(c=>c.name),signal,fetchImpl,imageSource:stickerImages}));}catch(error){if(signal.reason?.name==='TimeoutError')throw modelError(504,'TERMINAL_IMAGE_TIMEOUT');throw error;}finally{response.removeListener('close',abort);}return;
+        }
         if(path==='/api/personal-terminal'){
           if(!terminalEnabled)throw modelError(403,'TERMINAL_DISABLED');
-          const plan=terminalPlan(source,data,privateBooks),selected=await connection(current,data),privateCards=plan.task==='game-random-npcs'||plan.task.startsWith('drawing-')||plan.task.startsWith('werewolf-')||plan.task.startsWith('game-friends-')||['party-eleven','party-eleven-talk','party-eleven-batch','party-liar-turn','party-liar-reply','party-landlord-style','party-mahjong-style','party-settlement'].includes(plan.task);
+          const plan=terminalPlan(source,data,privateBooks),selected=await connection(current,data),privateCards=plan.task.startsWith('undercover-')||plan.task==='game-random-npcs'||plan.task.startsWith('drawing-')||plan.task.startsWith('werewolf-')||plan.task.startsWith('game-friends-')||['party-eleven','party-eleven-talk','party-eleven-batch','party-liar-turn','party-liar-reply','party-landlord-style','party-mahjong-style','party-settlement'].includes(plan.task);
           const controller=new AbortController();response.on('close',()=>controller.abort());
           const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]);
           const clipRaw=(value,limit=48000)=>{if(typeof value!=='string')return '';if(value.length<=limit)return value;const marker=`\n…[已截断，原长度 ${value.length} 字符]`;return value.slice(0,Math.max(0,limit-marker.length))+marker;};
@@ -237,7 +271,7 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
         }
         if(path==='/api/new-game'){json(response,200,createGame(data,source));return;}
         if(path==='/api/opening'){
-          const messages=buildOpeningMessages(source,data.persona,data.worldbookEntries,privateBooks),selected=await connection(current,data);
+          const messages=buildOpeningMessages(source,data.persona,data.worldbookEntries,privateBooks,data.requirements),selected=await connection(current,data);
           const controller=new AbortController();response.on('close',()=>controller.abort());
           const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]);
           const upstream=await openCompletion({connection:selected,key:data.key,profile:data.profile,messages,signal,fetchImpl});
@@ -249,8 +283,8 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
           const controller=new AbortController();response.on('close',()=>controller.abort());
           const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]);
           const upstream=await openCompletion({connection:selected,key:data.key,profile:data.profile,messages,signal,fetchImpl});
-          const maxPersonaLength=data.npcGeneration?32000:Math.max(32000,JSON.stringify(data.draft).length+32000);
-          let content='';for await(const chunk of completionChunks(upstream,{signal})){signal.throwIfAborted();content+=chunk;if(content.length>maxPersonaLength)throw modelError(502,'INVALID_PERSONA_RESULT');}
+          // completionChunks already bounds the upstream response in bytes.
+          let content='';for await(const chunk of completionChunks(upstream,{signal})){signal.throwIfAborted();content+=chunk;if(data.npcGeneration&&content.length>32000)throw modelError(502,'INVALID_PERSONA_RESULT');}
           signal.throwIfAborted();const generated=parsePersonaResult(content);json(response,200,{persona:data.npcGeneration?completeNpcPersona(data.draft,generated):completeUserPersona(data.draft,generated)});return;
         }
         if(path==='/api/place'){const place=source.places.find(p=>p.id===data.id);if(!place)throw modelError(404,'PLACE_NOT_FOUND');json(response,200,{id:place.id,name:place.name,description:place.intro||place.note});return;}
@@ -260,13 +294,15 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
           // 正文请求不再携带终端上下文：手机通讯走独立的 /api/personal-terminal 任务。
           // 旧页面仍可能带上该字段，直接丢弃而不是报错。
           delete data.terminalContext;
+          if(data.terminalPolicy!==undefined&&!['enabled','disabled'].includes(data.terminalPolicy))throw modelError(400,'INVALID_TERMINAL_POLICY');
+          if(data.terminalPolicy==='disabled')delete data.terminalFacts;
           let partial='',stateOnly=false;
           if(data.continuation!==undefined){if(!data.continuation||Array.isArray(data.continuation)||Object.keys(data.continuation).some(k=>!['partial','mode','repairPlan'].includes(k))||data.continuation.mode!==undefined&&data.continuation.mode!=='state'||!safeString(data.continuation.partial,200000)||!data.continuation.partial.trim())throw modelError(400,'INVALID_CONTINUATION');partial=data.continuation.partial;stateOnly=data.continuation.mode==='state';}
           let repairPlan;if(stateOnly&&data.continuation?.repairPlan!==undefined){try{repairPlan=validateRepairPlan(data.continuation.repairPlan);}catch{throw modelError(400,'INVALID_REPAIR_PLAN');}}
           if(repairPlan){data.stateEnabled=data.stateEnabled!==false&&repairNeedsState(repairPlan);data.suggestionsEnabled=repairPlan.suggestions;data.theaterSettings=cleanTheaters(data.theaterSettings).map(s=>({...s,enabled:s.enabled&&repairPlan.theaterSlots.includes(s.slot)}));}
           const generation=data;
           const selected=await connection(current,generation),{requestId,messages,state,theaterSettings,dice,card:generationCard,presetDiagnostics,repairLore}=buildMessages(source,{...data,stateSeparate:false},privateBooks);
-          if(terminalEnabled)messages.splice(3,0,terminalCodePrompt(Object.entries(terminalCodeBindings({...data.state,characters:terminalActors(source,data.state)})).map(([id,code])=>({id,code})),terminalActors(source,data.state),data.stateEnabled!==false));
+          if(terminalEnabled&&data.terminalPolicy!=='disabled')messages.splice(3,0,terminalCodePrompt(Object.entries(terminalCodeBindings({...data.state,characters:terminalActors(source,data.state)})).map(([id,code])=>({id,code})),terminalActors(source,data.state),data.stateEnabled!==false));
           if(partial){partial=stripReasoning(partial,outputParsingTags(data.outputParsing));if(!partial.trim())throw modelError(400,'INVALID_CONTINUATION');}
           const controller=new AbortController();response.on('close',()=>controller.abort());
           const firstSignal=AbortSignal.any([controller.signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]);
@@ -285,6 +321,25 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
         if(path==='/api/random-event'){
           const selected=await connection(current,data),messages=randomEventMessages(source,data);const controller=new AbortController();response.on('close',()=>controller.abort());const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]);
           const upstream=await openCompletion({connection:selected,key:data.key,profile:{...data.profile,maxTokens:Math.min(data.profile.maxTokens,2000)},messages,signal,fetchImpl});let content='';for await(const chunk of completionChunks(upstream,{signal})){content+=chunk;if(content.length>8000)throw modelError(502,'INVALID_RANDOM_EVENT_RESULT');}signal.throwIfAborted();json(response,200,parseRandomEvent(content,data.kind));return;
+        }
+        if(path==='/api/forum-activity'){
+          const selected=await connection(current,data),plan=forumActivityMessages(source,data);
+          const controller=new AbortController(),abort=()=>controller.abort();response.once('close',abort);const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]);
+          try{for(let attempt=0;attempt<2;attempt++){
+            signal.throwIfAborted();
+            const messages=attempt===0?plan.messages:[{...plan.messages[0],content:plan.messages[0].content+' 上次输出无法解析。仅输出完整的 JSON 对象，文字简短，正确转义引号与换行，不要尾逗号、代码围栏或说明。'},...plan.messages.slice(1)];
+            const upstream=await openCompletion({connection:selected,key:data.key,profile:{...data.profile,maxTokens:Math.max(data.profile.maxTokens,3000)},messages,signal,fetchImpl});let content='',finishReason='';
+            try{for await(const chunk of completionChunks(upstream,{signal,onProgress:stats=>{finishReason=stats.finishReason;}})){content+=chunk;if(content.length>60000)throw Object.assign(modelError(502,'INVALID_FORUM_ACTIVITY_RESULT'),{reason:'FORUM_OUTPUT_TOO_LARGE'});}}
+            catch(error){if(signal.aborted||Number.isInteger(error?.status)&&error.status>=400&&error.status<=599&&error?.code)throw error;throw modelError(502,'MODEL_STREAM_INTERRUPTED');}
+            if(finishReason==='length')throw modelError(502,'MODEL_OUTPUT_LIMIT');
+            if(finishReason==='content_filter')throw modelError(502,'MODEL_REFUSAL');
+            signal.throwIfAborted();
+            let result;
+            try{result=parseForumActivity(content,plan);}
+            catch(error){if(attempt===0&&error?.reason==='FORUM_JSON_INVALID')continue;throw error;}
+            json(response,200,result);break;
+          }
+          }finally{response.removeListener('close',abort);}return;
         }
         if(path==='/api/forum-reply'){
           const selected=await connection(current,data),thread=data.minReplies!==undefined,plan=thread?forumThreadMessages(source,data):forumReplyMessages(source,data),{speaker,messages}=plan;
@@ -315,20 +370,23 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
       }
       if(!['GET','HEAD'].includes(request.method))throw modelError(405,'GET_REQUIRED');
       if(path==='/terminal'||path==='/preview'){
-        let terminal=await readFile(resolve(runtimeRoot,'星穹游戏终端 (1).html'),'utf8');
-        const catalog=JSON.stringify(publicCards({characters:source.characters})).replace(/</g,'\\u003c');
-        terminal=terminal.replace('<script>','<script>window.__ACADEMY_MAP_ASSETS__='+JSON.stringify({...editorial?.data.map,locations:source.places}).replace(/</g,'\\u003c')+';');
-        terminal=terminal.replace(/const SPLASH_CHARACTERS = \[[\s\S]*?\n    \];/,()=> 'const SPLASH_CHARACTERS = '+catalog+';window.__ACADEMY_CARD_REVISION__='+JSON.stringify(editorial?.revision||dataset)+';');
+        const terminalShell=await getTerminalShell();
+        let terminal=terminalShell.pages.get(path==='/preview'?'preview':account?'account':'plain');
+        const injection={__ACADEMY_MAP_ASSETS__:{...editorial?.data.map,locations:source.places},__ACADEMY_PUBLIC_CARDS__:publicCards({characters:source.characters}),__ACADEMY_CARD_REVISION__:editorial?.revision||dataset};
+        const globals=Object.entries(injection).map(([key,value])=>'window.'+key+'='+JSON.stringify(value).replace(/</g,'\\u003c')+';').join('');
+        terminal=terminal.replace('</head>','<script>'+globals+'</script></head>');
         const index=await readFile(resolve(dist,'index.html'),'utf8');
         const assets=[...index.matchAll(/<(?:script\b[^>]*src="\/assets\/[^"]+"[^>]*><\/script>|link\b[^>]*href="\/assets\/[^"]+"[^>]*>)/g)].map(match=>match[0]).join('\n');
         const boot=bootHead;
         const composed=terminal.replace('<html ','<html data-academy-boot ').replace('</head>',boot+'</head>').replace(/<body\b[^>]*>/i,body=>body+bootScreen).replace('</body>',assets+'\n</body>');
         const html=path==='/preview'?composed.replace(/\blocalStorage\b/g,'academyPreviewStorage').replace(/\bindexedDB\b/g,'academyPreviewIndexedDB').replace(/<head\b[^>]*>/i,match=>match+'<script src="/auth/preview.js"></script>'):account?accountHtml(composed):composed;
-        response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"frame-src 'none'; object-src 'none'"});response.end(request.method==='HEAD'?undefined:html);return;
+        await sendAsset(request,response,html,{type:'text/html; charset=utf-8',headers:{'Content-Security-Policy':"frame-src 'none'; object-src 'none'"}});return;
       }
       if(!['/','/index.html','/favicon.svg'].includes(path)&&!/^\/assets\/[A-Za-z0-9_.-]+$/.test(path))throw modelError(404,'NOT_FOUND');
+      const shellAsset=/^\/assets\/terminal-(?:shell|style)-/.test(path)?(await getTerminalShell()).assets.get(path):undefined;
+      if(shellAsset){await sendAsset(request,response,shellAsset,{type:path.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8',immutable:true});return;}
       const candidate=resolve(dist,path==='/'?'index.html':'.'+path),file=await realpath(candidate).catch(()=>null);if(!file||!file.startsWith(dist+sep))throw modelError(404,'NOT_FOUND');
-      let bytes=await readFile(file);if(account&&extname(file)==='.html')bytes=Buffer.from(accountHtml(bytes.toString('utf8')));response.writeHead(200,{'Content-Type':types[extname(file)]||'application/octet-stream','Cache-Control':'no-store',...(extname(file)==='.html'?{'Content-Security-Policy':"frame-src 'none'; object-src 'none'"}:{})});response.end(request.method==='HEAD'?undefined:bytes);
+      let bytes=await readFile(file);if(account&&extname(file)==='.html')bytes=Buffer.from(accountHtml(bytes.toString('utf8')));await sendAsset(request,response,bytes,{type:types[extname(file)]||'application/octet-stream',immutable:hashedAsset(path),headers:extname(file)==='.html'?{'Content-Security-Policy':"frame-src 'none'; object-src 'none'"}:{}});
     }catch(error){
       // Disconnects abort upstream work with a DOMException whose code is numeric.
       // A closed response needs no error body; never let error formatting reject
@@ -343,8 +401,9 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,c
       json(response,status,{code,...(code==='INCOMPLETE_NPC_PERSONA'&&Array.isArray(failure.missingNpcFields)?{missingNpcFields:failure.missingNpcFields}:{}),...(code==='INCOMPLETE_USER_PERSONA'&&Array.isArray(failure.missingUserFields)?{missingUserFields:failure.missingUserFields}:{}),...completionFailureFields(failure),...(typeof failure.raw==='string'?{raw:failure.raw.slice(0,48000)}:{}),...(code.startsWith('CLOUD_')&&typeof failure.cloudDetail==='string'?{cloudDetail:failure.cloudDetail}:{}),...(code.startsWith('CLOUD_')&&typeof failure.cloudStep==='string'?{cloudStep:failure.cloudStep}:{})});
     }
   }));
-  let accountsClosed=false;const closeAccounts=()=>{if(!accountsClosed){accountsClosed=true;accounts?.close();void relayPolicy.close();}};
+  let accountsClosed=false;const closeAccounts=()=>{if(!accountsClosed){accountsClosed=true;accounts?.close();}};
   server.once('close',closeAccounts);server.once('error',closeAccounts);
+  const closeStickerImages=()=>{void stickerImages.close().catch(()=>{});};server.once('close',closeStickerImages);server.once('error',closeStickerImages);
   // 运行中的实例登记自己的快照：清理旧快照时必须保护正在服务的版本。
   const releaseHandle=releaseDir?await markReleaseActive(runtimeRoot).catch(()=>undefined):undefined;
   if(releaseHandle)server.once('close',()=>{void releaseHandle();});

@@ -23,7 +23,7 @@ let port=Number(process.env.PORT||5173);
 const editorPortSetting=Number(process.env.EDITOR_PORT||(channel==='test'?9001:8808));
 const identity=instanceDescriptor({channel,instanceName});
 try{
-  const app=await createLocalServer({projectRoot,port,host,publicOrigin:process.env.PUBLIC_ORIGIN||'',authRequired:process.env.AUTH_REQUIRED==='1'||host!=='127.0.0.1',editorPort:editorPortSetting,channel,instanceName,privateDir,releaseDir,identityRoot});
+  const app=await createLocalServer({projectRoot,port,host,publicOrigin:process.env.PUBLIC_ORIGIN||'',authRequired:process.env.AUTH_REQUIRED==='1'||host!=='127.0.0.1',editorPort:editorPortSetting,channel,instanceName,privateDir,releaseDir,identityRoot,stateDir});
   const editor=createEditorServer({projectRoot:releaseDir,card:await loadCard(releaseDir,privateDir),port:editorPortSetting,dataDir:privateDir,gameUrl:()=> (process.env.PUBLIC_ORIGIN?new URL(process.env.PUBLIC_ORIGIN).origin:`http://127.0.0.1:${port}`)+'/terminal'});
   const editorPort=await editor.start();
   port=await app.start();

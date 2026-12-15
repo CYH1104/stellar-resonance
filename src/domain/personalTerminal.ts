@@ -1,7 +1,9 @@
+import {validateForumTerminalFields} from './forumProfiles.ts';
 import {validateGameNpcs,type GameNpc} from './gameNpcs.ts';
 import {cleanSticker,cleanStickers,validateQuote,type TerminalSticker,type TerminalQuote} from './terminalChat.ts';
 import {validateGameLobbies,type GameLobby} from './gameLobby.ts';
 import {validateStoryGameInvites,type StoryGameInvite} from './storyGameInvites.ts';
+import {validateUndercoverGames,type UndercoverGame} from './undercover.ts';
 import {validateDrawingGames,type DrawingGame} from './drawingGame.ts';
 import {validateWerewolfGames,type WerewolfGame} from './werewolf.ts';
 import {validatePartyRooms,type PartyRoom} from './partyGames.ts';
@@ -14,7 +16,7 @@ import type {TerminalAnchor,TerminalOrigin,TerminalRoundMemory,TerminalJob} from
 import {audienceSnapshot} from './terminalLedger.ts';
 import {tarotCard,divinationSectionMax,divinationReactionMax,divinationDraftMax,type TerminalDivination} from './divination.ts';
 export interface TerminalMessage {sticker?:TerminalSticker;replyTo?:TerminalQuote;id:string;sender:string;text:string;at:string;source?:string;displayName?:string;archived?:boolean;anchor?:TerminalAnchor;origin?:TerminalOrigin;knownBy?:string[]}
-export interface TerminalFriend {anchor?:TerminalAnchor;declinedRound?:number;source?:string;id:string;status:'pending'|'accepted'|'declined';reply:string;note:string;requestReason?:string;direction?:'incoming'|'outgoing';code?:string;at?:string}
+export interface TerminalFriend {groupId?:string;anchor?:TerminalAnchor;declinedRound?:number;source?:string;id:string;status:'pending'|'accepted'|'declined';reply:string;note:string;requestReason?:string;direction?:'incoming'|'outgoing';code?:string;at?:string}
 export interface TerminalAvatarPosition {x:number;y:number}
 export interface TerminalConversation {avatar?:string;avatarPosition?:TerminalAvatarPosition;id:string;title:string;members:string[];group:boolean;announcement:string;messages:TerminalMessage[];unread:number;ownerId?:string;adminIds?:string[];origin?:'manual'|'story'|'default';storyKey?:string;joined?:boolean;managementReady?:boolean;anchor?:TerminalAnchor;producedBy?:TerminalOrigin}
 export interface TerminalGroupAction {by:string;kind:'set-admin'|'rename'|'announcement'|'remove-member';memberId?:string;enabled?:boolean;text?:string}
@@ -81,7 +83,7 @@ export const visibleTextLength=(text:string)=>text.replace(/\s+/gu,'').length;
 export interface KingInteraction {id:string;kind:'chat'|'complete'|'refuse';text:string;replies:KingReply[];dialogue?:GameDialogue;status:'pending'|'ready'|'stopped';anchor?:TerminalAnchor}
 export interface KingRound {interactions?:KingInteraction[];dialogue?:GameDialogue;number:number;king:string;numbers:Record<string,number>;command:string;targets:number[];replies:KingReply[];phase:'command'|'respond'|'complete';betrayal?:boolean;anchor?:TerminalAnchor;archived?:boolean}
 export interface KingRoom {inviteReplies?:Record<string,string>;inviteNotes?:Record<string,string>;endedAt?:string;drunk?:Record<string,number>;drunkFrom?:number;penaltyEvents?:string[];afterparty?:KingAfterparty;endReason?:'drunk'|'manual'|'round-limit';endTriggers?:string[];id:string;name:string;style:string;members:string[];invitations:Record<string,'accepted'|'declined'|'pending'>;rounds:KingRound[]}
-export interface PersonalTerminal {gameNpcs?:GameNpc[];drawingGames?:DrawingGame[];stickers?:TerminalSticker[];gameLobbies?:GameLobby[];gameInvitations?:StoryGameInvite[];werewolfGames?:WerewolfGame[];partyRooms?:PartyRoom[];groupInvitations?:TerminalGroupInvitation[];version:1;contacts?:ActorState[];avatar:string;bio?:string;avatarView?:{scale:number;x:number;y:number};ownCode?:string;memories?:TerminalRoundMemory[];jobs?:TerminalJob[];groupsReady?:boolean;scheduleKey?:string;scheduleOrigin?:TerminalOrigin;discoveredCodes?:{id:string;code:string}[];tolerances?:Record<string,number>;friends:TerminalFriend[];conversations:TerminalConversation[];courses:TerminalCourse[];scheduleDate:string;rooms:KingRoom[];divinations?:TerminalDivination[]}
+export interface PersonalTerminal {forumNickname?:string;friendGroups?:{id:string;name:string}[];forumProfiles?:Record<string,import("./forumProfiles").ForumIdentity>;undercoverGames?:UndercoverGame[];gameNpcs?:GameNpc[];drawingGames?:DrawingGame[];stickers?:TerminalSticker[];gameLobbies?:GameLobby[];gameInvitations?:StoryGameInvite[];werewolfGames?:WerewolfGame[];partyRooms?:PartyRoom[];groupInvitations?:TerminalGroupInvitation[];version:1;contacts?:ActorState[];avatar:string;bio?:string;avatarView?:{scale:number;x:number;y:number};ownCode?:string;memories?:TerminalRoundMemory[];jobs?:TerminalJob[];groupsReady?:boolean;scheduleKey?:string;scheduleOrigin?:TerminalOrigin;discoveredCodes?:{id:string;code:string}[];tolerances?:Record<string,number>;friends:TerminalFriend[];conversations:TerminalConversation[];courses:TerminalCourse[];scheduleDate:string;rooms:KingRoom[];divinations?:TerminalDivination[]}
 export const terminalId=()=>crypto.randomUUID();
 export const emptyTerminal=():PersonalTerminal=>({version:1,avatar:'',bio:'',memories:[],jobs:[],friends:[],conversations:[],courses:[],scheduleDate:'',rooms:[]});
 export function acceptedIds(t:PersonalTerminal){return t.friends.filter(f=>f.status==='accepted').map(f=>f.id);}
@@ -127,10 +129,12 @@ export function kingOverLimit(room:KingRoom,tolerances:Record<string,number>){re
 export function missingTolerances(t:PersonalTerminal,room:KingRoom){return room.members.filter(id=>!Number.isInteger(t.tolerances?.[id]));}
 // Imported saves are data, not executable markup. Unknown old saves simply have no terminal.
 export function validateTerminal(value:PersonalTerminal){
+ validateForumTerminalFields(value);
  if(value.gameNpcs!==undefined)validateGameNpcs(value.gameNpcs);
  if(value.stickers!==undefined)cleanStickers(value.stickers);
  if(value.gameLobbies!==undefined)validateGameLobbies(value.gameLobbies);
  if(value.gameInvitations!==undefined)validateStoryGameInvites(value.gameInvitations);
+ if(value.undercoverGames!==undefined)validateUndercoverGames(value.undercoverGames);
  if(value.drawingGames!==undefined)validateDrawingGames(value.drawingGames);
  if(value.werewolfGames!==undefined)validateWerewolfGames(value.werewolfGames);
  validateGroupInvitations(value);
@@ -145,6 +149,7 @@ export function validateTerminal(value:PersonalTerminal){
  // Origins are opaque bindings to the turn that produced an artifact: id plus a short input
  // hash. Unknown keys are rejected so old readers never receive a structure they cannot judge.
  const origin=(o:TerminalOrigin|undefined)=>{if(o===undefined)return;if(!o||typeof o!=='object'||Array.isArray(o)||Object.keys(o).some(k=>k!=='turnId'&&k!=='input')||!str(o.turnId,128)||typeof o.input!=='string'||!/^[0-9a-f]{1,16}$/.test(o.input))throw Error('终端来源绑定不正确');};
+ for(const game of value.undercoverGames||[])anchor(game.anchor);
  for(const game of value.drawingGames||[])anchor(game.anchor);
  if(value.scheduleOrigin!==undefined)origin(value.scheduleOrigin);
  if(value.jobs!==undefined){if(!Array.isArray(value.jobs))throw Error('终端任务不正确');for(const j of value.jobs){anchor(j.anchor);if(j.repair!==undefined)validateFollowupPlan(j.repair);if(!str(j.id,1000)||!['groups','messages','schedule'].includes(j.kind)||!['running','ready','failed'].includes(j.status)||j.target!==undefined&&!str(j.target,128)||j.error!==undefined&&!str(j.error,2000))throw Error('终端任务不正确');if(j.turnId!==undefined&&!str(j.turnId,128)||j.variantId!==undefined&&!str(j.variantId,128)||j.mode!==undefined&&!['story-first','terminal-first','social-review'].includes(j.mode)||j.facts!==undefined&&!str(j.facts,6000))throw Error('终端任务绑定不正确');}}

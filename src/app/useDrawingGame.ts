@@ -1,3 +1,5 @@
+import {effectiveWorldbooks} from '../domain/sessionSettings';
+import {terminalRequest} from './terminalRequest';
 import {computed,ref,watch,onScopeDispose,toRaw} from 'vue';
 import type {ViewModel} from './useWorkspace';
 import {HttpGateway} from '../gateway/http';
@@ -54,10 +56,10 @@ export function useDrawingGame(w:ViewModel){
   async function ask(task:DrawingRequest['task'],actor:string,check:()=>void,signal:AbortSignal){
     check();const p=profile.value,g=game.value!,r=round.value!;if(!p)throw Error('请先设置终端API；猜画需要支持图片输入的模型。');
     const request:DrawingRequest={version:1,task,actor,view:drawingPublicView(g),...(task==='drawing-paint'?{word:r.word.answer}:{image:drawingImage(r.strokes)})};validateDrawingRequest(request);
-    const a=actors.value.find(a=>a.id===actor),own=npcRequestProfiles(w.preferences.worldbooks||[],[actor])[0];
+    const a=actors.value.find(a=>a.id===actor),own=npcRequestProfiles(effectiveWorldbooks(w.preferences.worldbooks||[],w.active||{worldbookIds:w.preferences.defaultWorldbookIds}),[actor])[0];
     const traits=[own?.persona.personality?'性格：'+own.persona.personality:'',own?.persona.identity,a?.identity,a?.relationship,own?npcDescription(own.persona):''].filter(v=>typeof v==='string').join('\n').slice(0,6000);
     const addressing=g.seats.map(s=>({id:s.id,identity:String(s.id==='player'?w.active!.persona.identity||'':actors.value.find(a=>a.id===s.id)?.identity||'').slice(0,1000)}));
-    try{const result=await new HttpGateway().terminal({task,sessionId:w.active!.id,actorIds:[actor],context:{drawing:request,traits,addressing}},p,w.credentials[p.id]||'',AbortSignal.any([signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]));check();return cleanDrawingResult(task,result);}
+    try{const result=await terminalRequest(new HttpGateway(),{task,sessionId:w.active!.id,actorIds:[actor],context:{drawing:request,traits,addressing}},p,w.credentials[p.id]||'',AbortSignal.any([signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]),{books:effectiveWorldbooks(w.preferences.worldbooks||[],w.active||{worldbookIds:w.preferences.defaultWorldbookIds}),narratorName:w.localService?.narratorName,session:w.active!},w.formatErrors);check();return cleanDrawingResult(task,result);}
     catch(e){if(task==='drawing-guess'&&!signal.aborted)throw Error('识图猜题未完成，请确认终端API支持图片输入。当前画作和已提交猜测已保留。'+(e instanceof Error?e.message:''));throw e;}
   }
   async function npcGuesses(save:Save,check:()=>void,signal:AbortSignal){

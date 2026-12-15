@@ -14,7 +14,11 @@ export function runLogGroups(entries:FormatErrorRecord[],sessions:Pick<Session,'
  }
  return [...groups.values()].sort(newest).map(group=>({...group,entries:[...group.entries].sort(newest),errors:group.entries.filter(e=>e.sections?.some(s=>s.kind==='errors')||e.kind==='runtime'||e.kind==='format'&&e.code!=='STATE_COMPAT_RECOVERED'||e.code==='GENERATION_INCOMPLETE').length,generations:group.entries.filter(e=>e.kind==='generation').length}));
 }
-export function runLogLabel(entry:FormatErrorRecord){return entry.code==='STATE_COMPAT_RECOVERED'?'格式兼容记录':entry.kind==='generation'?'剧情生成':entry.kind==='terminal'?'终端操作':entry.kind==='runtime'?'运行情况 / 报错':'格式错误';}
+export function isTerminalError(entry:FormatErrorRecord){
+ if(entry.kind==='terminal')return entry.code==='TERMINAL_OPERATION_FAILED'||!!entry.sections?.some(s=>s.kind==='errors');
+ return entry.kind==='runtime'&&(entry.code==='论坛 AI 回复'||entry.code==='WORKSPACE_SAVE_FAILED'&&/^保存失败：终端论坛/.test(entry.raw)||entry.code==='HTTP_ERROR'&&/论坛动态生成|论坛回复|论坛配图|手机终端/.test(entry.raw.split('\n')[0]));
+}
+export function runLogLabel(entry:FormatErrorRecord){return isTerminalError(entry)?entry.sections?.find(s=>s.kind==='errors')?.title||'终端报错':entry.code==='STATE_COMPAT_RECOVERED'?'格式兼容记录':entry.kind==='generation'?'剧情生成':entry.kind==='terminal'?'终端操作':entry.kind==='runtime'?'运行情况 / 报错':'格式错误';}
 export type RunLogGroup=ReturnType<typeof runLogGroups>[number];
 export function runLogCalls(group:RunLogGroup){
  const calls=new Map<string,{id:string;callId?:string;at:string;entries:FormatErrorRecord[]}>();

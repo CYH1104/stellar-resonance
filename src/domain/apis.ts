@@ -1,15 +1,17 @@
+import {imageTimeoutSeconds} from './imageTimeout.ts';
 import type {Preferences,Profile} from './contracts';
 import {samplingFields} from './presets.ts';
 export const textApiTasks=[
   {key:'story',field:'storyProfile',label:'剧情',hint:'合并发送正文、变量更新、全部已开启小剧场和快捷回复的提示词，统一由剧情模型输出。'},
   {key:'summary',field:'summaryProfile',label:'逐轮记忆整理',hint:'每轮正文完成后立即整理记忆，成功后按设置建立向量索引。'},
-  {key:'terminal',field:'terminalProfile',label:'终端 API',hint:'私聊、群聊、剧情群资料、课程提取和国王游戏使用的接口。好友申请和自由添加联系人也使用此处所选接口，不另选副 API。'},
+  {key:'terminal',field:'terminalProfile',label:'终端 API',hint:'私聊、群聊、剧情群资料、课程提取、国王游戏及终端论坛动态和回复使用的接口。好友申请和自由添加联系人也使用此处所选接口，不另选副 API。'},
   {key:'persona',field:'personaProfile',label:'AI 帮我写人设',hint:'新游戏的人设辅助填写。'},
 ] as const;
 export type TextApiTask=typeof textApiTasks[number]['key'];
 
 /** Migrate legacy role selectors without dropping an existing API configuration. */
 export function migrateApiSettings(p:Preferences):Preferences{
+  imageTimeoutSeconds(p.terminalImageTimeoutSeconds);
   const profiles=p.profiles.map(profile=>({...profile}));
   if(p.auxiliaryProfiles===undefined)for(const profile of profiles)if(!profile.apiBaseUrl&&['story-model','utility-model','embedding-model'].includes(profile.model))profile.model='';
   if(p.mainProfile===p.embeddingProfile){
@@ -21,10 +23,12 @@ export function migrateApiSettings(p:Preferences):Preferences{
   const auxiliaryProfiles=p.auxiliaryProfiles??[...new Set([p.auxiliaryProfile,...eligible])].filter(id=>eligible.includes(id));
   if(!Array.isArray(auxiliaryProfiles)||new Set(auxiliaryProfiles).size!==auxiliaryProfiles.length||auxiliaryProfiles.some(id=>!eligible.includes(id)))throw new Error('副 API 引用不正确');
   // 终端是独立可选功能：缺省不写入终端接口，也不回退主 API。
-  const routes=Object.fromEntries(textApiTasks.filter(task=>task.key!=='terminal').map(task=>{const id=p[task.field]??p.mainProfile;if(![p.mainProfile,...auxiliaryProfiles].includes(id))throw new Error(`${task.label} API 引用不正确`);return[task.field,id];}));
+  const auxiliaryDefault=auxiliaryProfiles[0]||p.mainProfile;
+  const routes=Object.fromEntries(textApiTasks.filter(task=>task.key!=='terminal').map(task=>{const id=p[task.field]??(task.key==='summary'||task.key==='persona'?auxiliaryDefault:p.mainProfile);if(![p.mainProfile,...auxiliaryProfiles].includes(id))throw new Error(`${task.label} API 引用不正确`);return[task.field,id];}));
   if(p.terminalProfile!==undefined&&![p.mainProfile,...auxiliaryProfiles].includes(p.terminalProfile))throw new Error('终端 API 引用不正确');
   const terminalProfile=p.terminalProfile;
-  const forumReplyProfile=p.forumReplyProfile??p.mainProfile;if(![p.mainProfile,...auxiliaryProfiles].includes(forumReplyProfile))throw new Error('论坛回复 API 引用不正确');
+  if(p.terminalImageProfile!==undefined&&![p.mainProfile,...auxiliaryProfiles].includes(p.terminalImageProfile))throw new Error('终端图片 API 引用不正确');
+  const forumReplyProfile=p.forumReplyProfile??auxiliaryDefault;if(![p.mainProfile,...auxiliaryProfiles].includes(forumReplyProfile))throw new Error('论坛回复 API 引用不正确');
   const randomEventProfile=p.randomEventProfile??p.mainProfile;if(![p.mainProfile,...auxiliaryProfiles].includes(randomEventProfile))throw new Error('随机事件 API 引用不正确');
   // 终端通讯与正文彻底分开：只有用户明确选过终端 API 才视为已配置。
   // 旧存档若从未选过，缺省不启用终端，也不会在请求时回退主 API。
@@ -42,6 +46,7 @@ export function storyApi(p:Preferences){const base=taskApi(p,'story'),params=p.p
 export function requiredApis(p:Preferences){const ids=new Set([p.mainProfile,...textApiTasks.filter(task=>task.key!=='terminal').map(task=>p[task.field]||p.mainProfile),...(p.vectorEnabled?[p.embeddingProfile]:[]),...(p.diceEnabled?[p.randomEventProfile||p.mainProfile]:[]),...(p.forumReplyEnabled?[p.forumReplyProfile||p.mainProfile]:[])]);return p.profiles.filter(profile=>ids.has(profile.id));}
 export function apiFieldIssues(profile:Profile,key=''){
   const missing:string[]=[];
+  if(profile.stream!==undefined&&typeof profile.stream!=='boolean')missing.push('有效的流式输出参数');
   if(!profile.apiBaseUrl?.trim())missing.push('API 地址');else try{const u=new URL(profile.apiBaseUrl);if(u.username||u.password||u.search||u.hash||!(u.protocol==='https:'||u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname)))missing.push('有效的 HTTPS／本机 HTTP 地址');}catch{missing.push('有效的 API 地址');}
   if(!profile.model.trim()||profile.model.length>150)missing.push('模型名称');if(!key.trim()||key.length>8192)missing.push('Key');
   if(!Number.isFinite(profile.temperature)||profile.temperature<0||profile.temperature>2||!Number.isInteger(profile.maxTokens)||profile.maxTokens<1||profile.maxTokens>32000)missing.push('有效的生成参数');

@@ -60,7 +60,7 @@ watch(()=>props.kind,kind=>{if(kind)enter(kind);});
 watch(()=>[props.active,viewingPast.value,u.page,u.room?.id,u.round?.number,u.round?.kind==='liar'?u.round.turn:'',u.round?.kind==='liar'?u.round.moves.at(-1)?.pending:false,u.working,u.error],()=>{
  if(props.active&&u.page==='play'&&!u.working&&!u.error&&!u.room?.endedAt&&u.round?.kind==='liar'&&((u.round.phase==='playing'&&u.round.turn!=='player')||u.round.moves.at(-1)?.pending)&&typeof u.resumeLiar==='function')void u.resumeLiar();
 },{immediate:true});
-defineExpose({open:(id:string)=>u.open(id),handleBack,enter});
+defineExpose({open:(id:string)=>u.open(id),openWaiting,handleBack,enter});
 function initial(id:string){return Array.from(u.name(id)||'我')[0];}
 function points(cards:Parameters<typeof handRank>[0]){return cards.length?handRank(cards).halfPoints/2:'—';}
 function rankLabel(cards:Parameters<typeof handRank>[0],round?:Extract<PartyRound,{kind:'eleven'}>){return cards.length?{bust:'爆牌',ordinary:'普通牌',eleven:round&&elevenLimitHalf(round)===21?'十点半':'十一点半',five:'五张不过',flowers:'五花牌'}[(round?elevenHandRank(round,cards):handRank(cards)).kind]:'尚未发牌';}

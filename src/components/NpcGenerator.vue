@@ -15,7 +15,7 @@ import SaveStatus from './SaveStatus.vue';
 const props=defineProps<{w:ViewModel;userPersonas:{id:string;name:string;persona:Persona}[]}>(),emit=defineEmits<{settings:[]}>();
 const persona=ref(blankPersona()),wish=ref(''),selected=ref(''),ready=ref(false),saving=ref(false),problem=ref(''),notice=ref('');
 const references=ref(defaultNpcReferences());
-const referenceBooks=computed(()=>(props.w.preferences.worldbooks||[]).filter(b=>props.w.boundWorldbookIds.includes(b.id)));
+const referenceBooks=computed(()=>props.w.effectiveBooks);
 const referencePreset=computed(()=>props.w.presetSets.find(p=>p.id===props.w.currentPreset)?.name||'暂无预设');
 const missingReference=computed(()=>!!references.value.userPersonaId&&!props.userPersonas.some(p=>p.id===references.value.userPersonaId));
 const entries=computed(()=>localNpcs(props.w.preferences.worldbooks));

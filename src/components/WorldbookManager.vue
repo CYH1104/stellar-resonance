@@ -1,5 +1,6 @@
 <script setup lang="ts">
 
+import {npcProfileFromExtra} from '../domain/npcProfile';
 import {configurationEditors} from '../app/configurationEditors';
 import {withoutEmoji} from '../domain/displayText';
 import FileImportButton from './FileImportButton.vue';
@@ -14,19 +15,22 @@ const props=defineProps<{w:ViewModel}>();
 const importSearch=ref('');
 const reviewRows=computed(()=>(props.w.worldbookImportPending?.rows||[]).filter(row=>!importSearch.value.trim()||JSON.stringify(row.entry).toLowerCase().includes(importSearch.value.trim().toLowerCase())));
 const query=ref(''),entryDraft=ref<WorldEntry>(),entryBookId=ref(''),bookDraft=ref<Worldbook>(),deletingBook=ref<Worldbook>(),deletingEntry=ref<WorldEntry>(),testInput=ref(''),preview=ref<string[]>();
-const locked=computed(()=>props.w.busy||props.w.workingMemory);
+const locked=computed(()=>props.w.busy||props.w.workingMemory||props.w.backupWorking||props.w.loading||props.w.restoreInterrupted);
 const book=computed(()=>props.w.currentWorldbook);
 const shown=computed(()=>book.value?.entries.filter(e=>!query.value.trim()||(e.title+' '+e.content+' '+e.keys.join(' ')).toLowerCase().includes(query.value.trim().toLowerCase()))||[]);
 const warnings=computed(()=>book.value?worldbookWarnings(book.value):[]);
+const entrySessionId=ref<string>();
 const keyText=ref(''),secondaryText=ref('');
 const groupDraft=ref<LoreGroup>({names:[],override:false,weight:100,scoring:null}),groupNames=ref('');
 const scopeActors=computed(()=>props.w.state?.characters||props.w.localService?.characters||[]);
 const clone=<T,>(v:T):T=>JSON.parse(JSON.stringify(v));
 watch(()=>book.value?.id,()=>{query.value='';preview.value=undefined;});
 async function importFiles(event:Event){const el=event.target as HTMLInputElement;try{for(const file of Array.from(el.files||[])){if(file.size>WORLD_FILE_LIMIT)throw new Error('单份世界书文件不能超过 5MB');props.w.importUserWorldbook(await file.text(),file.name);}}catch(e){props.w.problem=e instanceof Error?e.message:'世界书读取失败';}finally{el.value='';}}
-async function editEntry(e?:WorldEntry){if(entryDraft.value)return;if(!book.value)return;entryBookId.value=book.value.id;entryDraft.value=clone(e||newWorldEntry());keyText.value=entryDraft.value.keys.join('\n');secondaryText.value=entryDraft.value.secondaryKeys.join('\n');groupDraft.value=worldEntryGroup(entryDraft.value);groupNames.value=groupDraft.value.names.join(', ');}
-function saveEntry(){if(!entryDraft.value)return;const split=(s:string)=>s.split(/[\n,，]/).map(k=>k.trim()).filter(Boolean);entryDraft.value.keys=split(keyText.value);entryDraft.value.secondaryKeys=split(secondaryText.value);setWorldEntryGroup(entryDraft.value,{...groupDraft.value,names:split(groupNames.value)});props.w.saveWorldEntry(entryBookId.value,clone(entryDraft.value));if(!props.w.problem)entryDraft.value=undefined;}
-function toggle(e:WorldEntry){if(book.value)props.w.saveWorldEntry(book.value.id,{...clone(e),enabled:!e.enabled});}
+async function editEntry(e?:WorldEntry){if(entryDraft.value)return;if(!book.value)return;entrySessionId.value=props.w.active?.id;entryBookId.value=book.value.id;entryDraft.value=clone(e||newWorldEntry());keyText.value=entryDraft.value.keys.join('\n');secondaryText.value=entryDraft.value.secondaryKeys.join('\n');groupDraft.value=worldEntryGroup(entryDraft.value);groupNames.value=groupDraft.value.names.join(', ');}
+function saveEntry(){if(!entryDraft.value)return;if(entrySessionId.value!==props.w.active?.id){props.w.problem='存档已改变，请回到原存档保存条目，或取消此次编辑。';return;}const split=(s:string)=>s.split(/[\n,，]/).map(k=>k.trim()).filter(Boolean);entryDraft.value.keys=split(keyText.value);entryDraft.value.secondaryKeys=split(secondaryText.value);setWorldEntryGroup(entryDraft.value,{...groupDraft.value,names:split(groupNames.value)});props.w.saveWorldEntry(entryBookId.value,clone(entryDraft.value));if(!props.w.problem)entryDraft.value=undefined;}
+function isNpc(e:WorldEntry){return !!npcProfileFromExtra(e.extra)||book.value?.name.replace(/\s/g,'')==='NPC世界书';}
+function setEnabled(e:WorldEntry,enabled:boolean){if(!locked.value&&book.value&&e.enabled!==enabled)props.w.setWorldEntryEnabled(book.value.id,e.id,enabled);}
+function toggle(e:WorldEntry){setEnabled(e,!e.enabled);}
 function saveBook(){if(!bookDraft.value)return;props.w.updateWorldbook(clone(bookDraft.value));if(!props.w.problem)bookDraft.value=undefined;}
 const testing=ref(false);let testController:AbortController|undefined;
 onScopeDispose(()=>testController?.abort());
@@ -61,9 +65,11 @@ const unregister=configurationEditors()?.('worldbook-editor',{dirty:()=>!!entryD
         <h2>我的世界书</h2>
         <div class="actions"><button :disabled="locked" @click="w.addWorldbook()">新建</button><FileImportButton multiple accept=".json,application/json" :disabled="locked" @change="importFiles" /></div>
         <p class="worldbook-scope">{{w.active?'当前存档：'+w.active.name:'新游戏默认使用'}}</p>
+        <p class="hint">左侧使用开关仅影响当前存档；勾选「所有存档共用」后，这本书在全部存档生效，取消共用后恢复各档原有选择。普通书的条目开关按存档保存，共用书的条目开关全局生效。内容、关键词等书籍资料仍共用。</p>
         <p v-if="!w.worldbooks.length" class="empty">还没有用户世界书</p>
         <article v-for="b in w.worldbooks" :key="b.id" class="worldbook-library-row" :class="{selected:book?.id===b.id}">
-          <label class="toggle"><input type="checkbox" :checked="w.boundWorldbookIds.includes(b.id)" :disabled="locked" :aria-label="'使用世界书 '+b.name" @change="w.bindWorldbook(b.id,($event.target as HTMLInputElement).checked)" /></label>
+          <label class="toggle"><input type="checkbox" :checked="w.boundWorldbookIds.includes(b.id)" :disabled="locked||b.allSessions" :aria-label="'使用世界书 '+b.name" @change="w.bindWorldbook(b.id,($event.target as HTMLInputElement).checked)" /></label>
+          <label class="toggle worldbook-global"><input type="checkbox" :checked="!!b.allSessions" :disabled="locked" :aria-label="'所有存档共用 '+b.name" @change="w.setWorldbookGlobal(b.id,($event.target as HTMLInputElement).checked)" />所有存档共用</label>
           <button class="worldbook-name" @click="w.selectedWorldbookId=b.id">{{withoutEmoji(b.name)}}<small>{{b.entries.length}} 条</small></button>
         </article>
       </aside>
@@ -72,9 +78,10 @@ const unregister=configurationEditors()?.('worldbook-editor',{dirty:()=>!!entryD
         <p v-if="book.entries.some(e=>!e.enabled&&worldEntryGroup(e).names.length)" class="hint">本书有已关闭的包含组条目。group 现已支持；之前导入时关闭的条目会保留关闭状态，请按需手动启用。</p>
         <details v-if="warnings.length" class="worldbook-warning"><summary>兼容提示（{{warnings.length}} 条）</summary><p>以下扩展选项尚未完整接入；条目仍按原开关、常驻或关键词参与触发，原设置保留在导出文件中：</p><ul><li v-for="line in warnings" :key="line">{{line}}</li></ul></details>
         <div class="field-grid"><label>搜索条目<input v-model="query" placeholder="名称、关键词或内容" /></label><div class="actions"><button class="primary" :disabled="locked" @click="editEntry()">增加条目</button></div></div>
+        <p v-if="book.entries.some(isNpc)" class="hint worldbook-selection-hint">逐个勾选要加入的 NPC，并点击「保存全部设置并应用」。条目设定参与剧情还需勾选左侧世界书；取消只关闭当前条目，已有剧情和角色记录保留。</p>
         <p v-if="!shown.length" class="empty">{{query?'没有匹配的条目':'还没有条目'}}</p>
         <details v-for="e in shown" :key="e.id" class="worldbook-entry" :data-world-entry="e.id" :class="{'worldbook-disabled':!e.enabled}">
-          <summary><button type="button" class="world-entry-drag" aria-label="拖动条目排序" :disabled="locked" @pointerdown.stop="dragEntry($event,e.id)" @click.stop.prevent>≡</button><span>{{e.constant?'常驻 ·':'关键词 ·'}} {{withoutEmoji(e.title||'未命名条目')}}</span><span class="worldbook-entry-meta">{{e.enabled?'已启用':'已关闭'}} · {{e.order}}<span v-if="worldEntryWarnings(e).length"> · 扩展选项提示</span></span></summary>
+          <summary><button type="button" class="world-entry-drag" aria-label="拖动条目排序" :disabled="locked" @pointerdown.stop="dragEntry($event,e.id)" @click.stop.prevent>≡</button><label class="world-entry-selection" @click.stop @pointerdown.stop @keydown.stop><input type="checkbox" :checked="e.enabled" :disabled="locked" :aria-label="(isNpc(e)?'加入 NPC ':'启用条目 ')+(e.title||'未命名条目')" @change="setEnabled(e,($event.target as HTMLInputElement).checked)" /><span>{{isNpc(e)?'加入':'启用'}}</span></label><span class="world-entry-title">{{e.constant?'常驻 ·':'关键词 ·'}} {{withoutEmoji(e.title||'未命名条目')}}</span><span class="worldbook-entry-meta">{{e.enabled?'已启用':'已关闭'}} · {{e.order}}<span v-if="worldEntryWarnings(e).length"> · 扩展选项提示</span></span></summary>
           <div class="worldbook-entry-body"><p v-if="e.keys.length" class="worldbook-keywords">{{e.keys.join('、')}}</p><p class="worldbook-content">{{e.content||'（空条目）'}}</p><div class="actions"><button :disabled="locked" @click="toggle(e)">{{e.enabled?'关闭':'启用'}}</button><button :disabled="locked" @click="editEntry(e)">编辑</button><button :disabled="locked" @click="deletingEntry=e">删除</button></div></div>
         </details>
         <details class="subsection"><summary>测试触发</summary><label>测试输入<textarea v-model="testInput" rows="3" /></label><button :disabled="testing" @click="test">{{testing?'检查中…':'检查启用的世界书'}}</button><div v-if="preview" role="status"><p v-if="!preview.length">未触发条目</p><ul v-else><li v-for="item in preview" :key="item">{{item}}</li></ul></div></details>
@@ -104,5 +111,13 @@ const unregister=configurationEditors()?.('worldbook-editor',{dirty:()=>!!entryD
   </section>
 </template>
 <style scoped>
-.page-heading,.worldbook-toolbar{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}.worldbook-layout{display:grid;grid-template-columns:minmax(190px,260px) minmax(0,1fr);gap:1.5rem}.worldbook-library{border-right:1px solid var(--color-border);padding-right:1rem}.worldbook-library-row{display:flex;align-items:center;gap:.5rem;border:1px solid transparent;border-radius:8px;margin:.5rem 0;padding:.3rem}.worldbook-library-row.selected{border-color:var(--color-accent);background:#afcdf710}.worldbook-name{text-align:left;flex:1;min-width:0;overflow-wrap:anywhere}.worldbook-name small{display:block;opacity:.65;margin-top:.3rem}.worldbook-upload{display:inline-flex;align-items:center;position:relative;overflow:hidden;border:1px solid var(--color-border);border-radius:6px;padding:.5rem .7rem;cursor:pointer}.worldbook-upload input{position:absolute;opacity:0;inset:0;width:100%;cursor:pointer}.worldbook-scope,.worldbook-entry-meta{font-size:.85rem;opacity:.75}.worldbook-editor{min-width:0}.worldbook-entry{border:1px solid var(--color-border);border-radius:8px;margin:.6rem 0}.worldbook-entry>summary{padding:1rem;cursor:pointer;overflow-wrap:anywhere}.worldbook-entry-meta{float:right;margin-left:.7rem}.worldbook-entry-body{padding:0 1rem 1rem}.worldbook-content{white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto;line-height:1.7}.worldbook-disabled{opacity:.6}.worldbook-keywords{color:var(--color-accent)}.worldbook-warning{color:var(--color-muted);margin:.8rem 0;overflow-wrap:anywhere}.worldbook-warning ul{max-height:18rem;overflow:auto}fieldset{border:0;margin:0;padding:0;min-width:0}form label{margin:.7rem 0}summary{cursor:pointer}.worldbook-page :deep(.dialog-shell){max-width:850px}@media(max-width:760px){.worldbook-layout{grid-template-columns:1fr}.worldbook-library{border-right:0;border-bottom:1px solid var(--color-border);padding:0 0 1rem}.worldbook-entry-meta{float:none;display:block;margin:.5rem 0 0}}
+.page-heading,.worldbook-toolbar{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}.worldbook-layout{display:grid;grid-template-columns:minmax(190px,260px) minmax(0,1fr);gap:1.5rem}.worldbook-library{border-right:1px solid var(--color-border);padding-right:1rem}.worldbook-library-row{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.5rem;border:1px solid transparent;border-radius:8px;margin:.5rem 0;padding:.3rem}.worldbook-library-row.selected{border-color:var(--color-accent);background:#afcdf710}.worldbook-global{grid-column:2;grid-row:2;font-size:.8rem;margin:0}.worldbook-name{grid-column:2;grid-row:1;text-align:left;flex:1;min-width:0;overflow-wrap:anywhere}.worldbook-name small{display:block;opacity:.65;margin-top:.3rem}.worldbook-upload{display:inline-flex;align-items:center;position:relative;overflow:hidden;border:1px solid var(--color-border);border-radius:6px;padding:.5rem .7rem;cursor:pointer}.worldbook-upload input{position:absolute;opacity:0;inset:0;width:100%;cursor:pointer}.worldbook-scope,.worldbook-entry-meta{font-size:.85rem;opacity:.75}.worldbook-editor{min-width:0}.worldbook-entry{border:1px solid var(--color-border);border-radius:8px;margin:.6rem 0}.worldbook-entry>summary{padding:1rem;cursor:pointer;overflow-wrap:anywhere}.worldbook-entry-meta{float:right;margin-left:.7rem}.worldbook-entry-body{padding:0 1rem 1rem}.worldbook-content{white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto;line-height:1.7}.worldbook-disabled{opacity:.6}.worldbook-keywords{color:var(--color-accent)}.worldbook-warning{color:var(--color-muted);margin:.8rem 0;overflow-wrap:anywhere}.worldbook-warning ul{max-height:18rem;overflow:auto}fieldset{border:0;margin:0;padding:0;min-width:0}form label{margin:.7rem 0}summary{cursor:pointer}.worldbook-page :deep(.dialog-shell){max-width:850px}@media(max-width:760px){.worldbook-layout{grid-template-columns:1fr}.worldbook-library{border-right:0;border-bottom:1px solid var(--color-border);padding:0 0 1rem}.worldbook-entry-meta{float:none;display:block;margin:.5rem 0 0}}
+#academy-workspace .worldbook-page .worldbook-entry>summary{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;gap:4px 8px;padding:8px 10px}
+.world-entry-title{min-width:0;overflow-wrap:anywhere}
+#academy-workspace .worldbook-page .world-entry-selection{display:inline-flex;flex-direction:row;align-items:center;gap:5px;width:auto;min-height:32px;margin:0;padding:2px 6px;border:1px solid var(--color-border);border-radius:4px;cursor:pointer;white-space:nowrap;font-size:12px}
+#academy-workspace .worldbook-page .world-entry-selection:focus-within{outline:1px solid var(--color-accent);outline-offset:2px}
+#academy-workspace .worldbook-page .world-entry-selection input{width:15px;height:15px;min-height:0;margin:0;flex:none;accent-color:var(--color-accent)}
+.world-entry-selection:has(input:disabled){cursor:default}
+.worldbook-selection-hint{margin:6px 0;font-size:12px;line-height:1.5}
+@media(max-width:760px){#academy-workspace .worldbook-page .worldbook-entry-meta{grid-column:3 / -1;margin:0;line-height:1.3}}
 </style>

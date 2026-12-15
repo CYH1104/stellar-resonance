@@ -31,6 +31,9 @@ function mergeProfiles(current:Profile[],origin:Profile[]|undefined,draft:Profil
 export function mergeConfiguration(current:Preferences,origin:Preferences,draft:Preferences):Preferences{
   const result=copy(current) as unknown as Record<string,unknown>;
   const old=origin as unknown as Record<string,unknown>,next=draft as unknown as Record<string,unknown>,now=current as unknown as Record<string,unknown>;
+  // Text and labels form one ordered list. Concurrent edits must not pair a label with another text.
+  const shortcuts=(p:Preferences)=>[p.shortcuts,p.shortcutLabels];
+  if(!same(shortcuts(origin),shortcuts(draft))&&!same(shortcuts(current),shortcuts(origin))&&!same(shortcuts(current),shortcuts(draft)))throw Error(configurationConflict);
   for(const key of new Set([...Object.keys(old),...Object.keys(next)])){
     if(key==='profiles')continue;
     if(same(old[key],next[key]))continue;

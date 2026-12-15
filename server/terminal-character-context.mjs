@@ -1,3 +1,4 @@
+import {terminalLoreContext} from '../src/domain/terminalLore.ts';
 import {localNpcReferences} from './local-npc-context.mjs';
 import {activeWorldEntries} from './editor-store.mjs';
 import {resolveWorldbooks} from '../src/domain/worldbooks.ts';
@@ -56,15 +57,19 @@ function relatedIds(plan,card,data){
  return [...selected];
 }
 function loreHint(entry,roster){const hits=namesIn([entry.title||entry.comment||'',...(entry.keys||entry.key||[])].join('\n'),roster);return hits.length===1?hits[0]:undefined;}
-function activeLore(card,data,privateBooks,roster,targets){
+export function activeTerminalLore(card,data,privateBooks,roster,targets){
  const actorNames=roster.filter(c=>targets.includes(c.id)).map(c=>c.name);
- const query=[...actorNames,...actorNames.map(normalized),data.input||''].join('\n');
+ const lore=terminalLoreContext(data,roster),query=[...actorNames,...actorNames.map(normalized),...lore.messages].join('\n');
  const request={input:query,history:[],opening:'',persona:data.persona||{name:''}};
  const entries=activeWorldEntries(card.world?.entries||[],request).map(e=>({content:e.content,hint:loreHint(e,roster)}));
  if(privateBooks.length){
-  const hints=new Map(privateBooks.flatMap(b=>b.entries.map(e=>[e.content,loreHint(e,roster)])));
-  const resolved=resolveWorldbooks(privateBooks,{messages:[query],userName:data.persona?.name||'',charName:card.world?.name||'',persona:'',seed:data.sessionId||data.input||'',actors:roster});
-  entries.push(...resolved.entries.map(e=>({content:e.content,hint:hints.get(e.content)})));
+  const sources=new Map(privateBooks.flatMap(b=>b.entries.map(e=>{const scope=e.scope??b.scope;return [b.id+':'+e.id,{order:e.order,hint:scope?.mode==='characters'&&scope.characterIds.length===1?scope.characterIds[0]:loreHint(e,roster)}];})));
+  const scoped=privateBooks.map(b=>({...b,entries:b.entries.filter(e=>{const scope=e.scope??b.scope;return scope?.mode!=='characters'||scope.characterIds.every(id=>targets.includes(id));})}));
+  const messages=[...lore.messages];messages[messages.length-1]=[messages.at(-1),...actorNames.map(normalized)].join('\n');
+  const resolved=resolveWorldbooks(scoped,{...lore,messages,charName:card.world?.name||'',actors:roster.filter(a=>targets.includes(a.id))});
+  // Keep entry ownership after macro expansion / scope prefixes change its content. Both lists use stable order sorting.
+  const selected=resolved.activated.map(id=>sources.get(id)).sort((a,b)=>a.order-b.order);
+  entries.push(...resolved.entries.map((e,i)=>({content:e.content,hint:selected[i]?.hint})));
  }
  return entries;
 }
@@ -81,7 +86,7 @@ export function appendTerminalCharacterContext(plan,card,data,privateBooks=[]){
  // Anonymous commands carry no names, lore or player profile; only the issuing actor's non-identifying gender facts.
  if(!anonymous){
   const references=localNpcReferences(data,card,roster,targets);
-  for(const entry of activeLore(card,data,privateBooks,roster,targets))references.push(...selectTerminalLore(entry.content,roster,targets,{hint:entry.hint}));
+  for(const entry of activeTerminalLore(card,data,privateBooks,roster,targets))references.push(...selectTerminalLore(entry.content,roster,targets,{hint:entry.hint}));
   for(const actor of roster.filter(c=>targets.includes(c.id)))if(actor.hiddenPrompt)references.push(...selectTerminalLore(actor.hiddenPrompt,roster,[actor.id],{hint:actor.id,global:false}));
   // Exact server references only. In eleven, no caller profile rawText, state notes, memory or hidden card context enters here.
   const unique=[...new Map(references.map(r=>[r.owner+'\n'+r.content,r])).values()];let total=0;
@@ -98,7 +103,7 @@ export function recruitmentRelations(card,data,privateBooks,actorId,roster){
  const own=roster.find(a=>a.id===actorId);if(!own)return [];
  const relation=/(?:搭档|师生|教官|导师|指导|同门|同学|同事|战友|队友|合作|直属|同系)/u,secret=/(?:秘密|私密|隐藏|隐瞒|暗恋|身世|secret|private|hidden)/iu;
  const rows=[];
- const sources=activeLore(card,data,privateBooks,roster,[actorId]);
+ const sources=activeTerminalLore(card,data,privateBooks,roster,[actorId]);
  const a=card.characters?.find(a=>a.id===actorId);if(a?.hiddenPrompt)sources.push({content:a.hiddenPrompt,hint:actorId});
  for(const source of sources){let owner=source.hint||null;for(const line of source.content.split(/\r?\n/)){
   const heading=headingOwner(line,roster);if(heading){owner=heading;continue;}if(genericHeading(line))owner=null;

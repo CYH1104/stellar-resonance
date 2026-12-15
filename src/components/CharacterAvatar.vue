@@ -7,7 +7,7 @@ import {majorCharacter} from '../domain/characterImages';
 import {avatarFrameStyle} from '../app/avatarFraming';
 import {contactCharacterId} from '../app/contactCharacter';
 import TerminalIcon from './TerminalIcon.vue';
-const props=defineProps<{w:ViewModel;id:string;group?:boolean;nickname?:string}>();
+const props=defineProps<{w:ViewModel;id:string;group?:boolean;nickname?:string;fallback?:{url:string;background:string}}>();
 const emit=defineEmits<{(e:'image-error'):void}>();
 const failed=ref(false);
 const original=computed(()=>(props.w.localService?.majorCharacters||props.w.localService?.characters)?.find(a=>a.id===props.id));
@@ -20,4 +20,7 @@ const url=computed(()=>customUrl.value||image.value?.url||(original.value as {im
 watch(url,()=>failed.value=false);
 const style=computed(()=>{const view=props.id.startsWith('contact-')&&!customUrl.value?contactMajor.value?.image:image.value;return avatarFrameStyle(customUrl.value?undefined:view);});
 </script>
-<template><img v-if="url&&!failed&&!group" :src="url" referrerpolicy="no-referrer" :style="style" :alt="original?.name||'角色头像'" @error="failed=true;emit('image-error')"><TerminalIcon v-else :name="group?'friends':'user'"/></template>
+<template><img v-if="url&&!failed&&!group" :src="url" loading="lazy" decoding="async" referrerpolicy="no-referrer" :style="style" :alt="original?.name||'角色头像'" @error="failed=true;emit('image-error')"><img v-else-if="fallback&&!group" class="forum-animal-avatar" :src="fallback.url" loading="lazy" decoding="async" :style="{backgroundColor:fallback.background}" alt="默认小动物头像"><TerminalIcon v-else :name="group?'friends':'user'"/></template>
+<style scoped>
+img.forum-animal-avatar{display:block;width:100%;height:100%;box-sizing:border-box;object-fit:contain!important;padding:3%;transform:none!important;border-radius:inherit}
+</style>

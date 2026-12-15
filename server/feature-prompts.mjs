@@ -19,12 +19,12 @@ export function featureContract(plans,suggestions=true){
  if(suggestions)blocks.push('<choices>'+JSON.stringify(required.suggestions)+'</choices>');
  if(required.forum)blocks.push('<forum>'+JSON.stringify(required.forum)+'</forum>');
  for(const scene of scenes)blocks.push('Output template for slot '+scene.slot+' ('+(plans.find(p=>p.slot===scene.slot)?.templateId||scene.kind)+'):\n<theater slot="'+scene.slot+'">'+JSON.stringify(scene)+'</theater>');
- return internalPrompt('feature.required',{p0:JSON.stringify(required),p1:featurePrompts(plans,suggestions)})+(required.forum?'\nIn the enabled campus forum, NPCs may post fan fiction as fictional posts (type: 同人文); do not treat those posts as main-story facts. Do not generate like counts; the application assigns and saves them locally.':'')+'\n'+internalPrompt('feature.envelope',{p0:blocks.join('\n')})+(plans.some(p=>p.kind==='fanfic'||isSpiritDiary(p))?completionRules:'');
+ return internalPrompt('feature.required',{p0:JSON.stringify(required),p1:featurePrompts(plans,suggestions)})+(required.forum?'\nIn the enabled campus forum, NPCs may post fan fiction as fictional posts (type: 同人文); do not treat those posts as main-story facts. Do not generate like counts; the application assigns and saves them locally. Registered NPCs may post/reply when relevant: use authorId from context.forumAuthors and its nickname as authorName. Never use player as authorId or invent an id. Generic campus accounts omit authorId. Choose ordinary natural posts, without identity labels. Posts and comments may include or consist only of [表情包：name] from context.forumStickerNames. Never invent sticker names, image URLs, or sticker objects.':'')+'\n'+internalPrompt('feature.envelope',{p0:blocks.join('\n')})+(plans.some(p=>p.kind==='fanfic'||isSpiritDiary(p))?completionRules:'');
 }
 export function featureContext(context,plans,{stateEnabled=true,suggestionsEnabled=true}={}){
  const out={...context};
  if(out.previousTheaters)out.previousTheaters=out.previousTheaters.filter(s=>plans.some(p=>p.slot===s.slot));
- if(!plans.some(p=>p.slot===1))delete out.forumContext;
+ if(!plans.some(p=>p.slot===1)){delete out.forumContext;delete out.forumAuthors;delete out.forumStickerNames;}
  if(!plans.length){delete out.previousTheaters;delete out.theaterPlans;}
  if(!out.dice){delete out.dice;delete out.dicePlan;}
  if(!out.specialEvent)delete out.specialEvent;

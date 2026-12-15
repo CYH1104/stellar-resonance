@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import markLicense from '../assets/wolf-marks/LICENSE.txt?url';
+import {tableSide} from '../domain/werewolfTable';
+import type {WolfRole} from '../domain/werewolf';
 import GameRoomLobby from './GameRoomLobby.vue';
 import {visibleGameLobbies} from '../domain/gameLobby';
 import {computed,reactive,ref,watch,nextTick} from 'vue';
@@ -28,23 +31,33 @@ const phase=computed(()=>({setup:'开场选板子',night:'夜间行动',speech:'
 // Public starting composition stays visible without exposing surviving wolves.
 const wolfLineup=computed(()=>{
  if(!u.view)return '';
- if(u.view.phase==='setup')return u.view.players.length+'人局 · '+(u.view.players.length>=15?5:4)+'狼 · '+(u.view.players.length>=14?5:4)+'神 · 全员投票';
+ if(u.view.phase==='setup')return u.view.players.length+'人局 · '+(u.view.players.length>=15?5:4)+'狼 · '+(u.view.players.length>=14?5:4)+'神 · 手动选板';
  const roles=u.view.lineup||werewolfRoles(u.view.players.length,u.view.gameVersion||1);
  const wolves=roles.filter(isWolf).length,kings=roles.filter(role=>isWolf(role)&&role!=='wolf');
  return u.view.players.length+'人局 · 开局'+wolves+'只狼'+(kings.length?'（含'+kings.map(r=>'1'+wolfRoleNames[r]).join('、')+'）':'');
 });
 const revealedRole=(id:string)=>{const role=u.view?.revealedRoles?.find(p=>p.id===id)?.role;return role?wolfRoleNames[role]:u.view?.office?.revealedIdiot===id?'白痴':u.view?.special?.revealed?.includes(id)?'骑士':'';};
 const name=(id:string)=>u.view?.players.find(p=>p.id===id)?.name||id;
+const markPlayer=ref(''),markDialog=ref<HTMLDialogElement>();
+const markImages=import.meta.glob<string>('../assets/wolf-marks/*.png',{eager:true,query:'?url',import:'default'});
+const markImage=(role:WolfRole)=>markImages['../assets/wolf-marks/'+role+'.png'];
+function editMark(id:string){markPlayer.value=id;markDialog.value?.showModal();}
+function chooseMark(role:WolfRole|null){u.setMark(markPlayer.value,role);markDialog.value?.close();}
+watch([()=>u.gameId,()=>props.active],()=>markDialog.value?.close());
+const composeSpeech=computed(()=>u.humanAction==='speak'||(!u.spectating&&u.view?.phase==='speech'&&u.view.players.some(p=>p.id==='player'&&p.alive)));
+const seatNumber=(id:string)=>(u.view?.players.findIndex(p=>p.id===id)??-1)+1;
 const canSave=computed(()=>u.view?.medicine?.antidote&&u.view.victim&&(wolfCanSelfSave(u.view.gameVersion||1,u.view.players.length,u.view.day)||u.view.victim!=='player'));
-const targetHint=computed(()=>({board:'请选择本轮想玩的身份',link:'选择两名不同玩家连结情侣',magic:'选择两名不同玩家交换号码，也可空过',dream:'选择梦游者，连续两晚同一实际目标会死亡',charm:'选择魅惑的其他玩家，不可连续两晚同一人',election:'选择警长候选人',badge:'选择新的警长，也可撕毁警徽',nominate:'',campaign:'',direction:'',knife:'选择今晚的最终刀口（可自刀或刀队友）',inspect:'选择一位存活玩家查验',vote:'选择投票对象',guard:'选择今晚保护的人（不可连续守同一人），也可空守',shoot:'选择开枪带走的人，也可放弃开枪',medicine:'如需用毒，选择一位存活玩家',speak:'', '':''}[u.humanAction]||''));
-const boardTitle=computed(()=>u.view?.board?.stage==='wolf'?'投票选择功能狼':u.view?.board?.stage==='god'?'投票选择特别神职':'投票选择补充神职');
+const targetHint=computed(()=>({board:'请选择要加入身份板的角色',link:'选择两名不同玩家连结情侣',magic:'选择两名不同玩家交换号码，也可空过',dream:'选择梦游者，连续两晚同一实际目标会死亡',charm:'选择魅惑的其他玩家，不可连续两晚同一人',election:'选择警长候选人',badge:'选择新的警长，也可撕毁警徽',nominate:'',campaign:'',direction:'',knife:'选择今晚的最终刀口（可自刀或刀队友）',inspect:'选择一位存活玩家查验',vote:'选择投票对象',guard:'选择今晚保护的人（不可连续守同一人），也可空守',shoot:'选择开枪带走的人，也可放弃开枪',medicine:'如需用毒，选择一位存活玩家',speak:'', '':''}[u.humanAction]||''));
+const boardTitle=computed(()=>u.view?.board?.stage==='wolf'?'选择功能狼':u.view?.board?.stage==='god'?'选择特别神职':'选择补充神职');
  const confirmText=computed(()=>({link:'连结情侣',magic:'交换号码',dream:'确认摄梦',charm:'确认魅惑'} as Record<string,string>)[u.humanAction]);
- defineExpose({handleBack:back,open:(id:string)=>u.open(id)});
+ function open(id:string){waiting.value=false;u.open(id);}
+ function openWaiting(id:string){if(u.working)return;u.gameId='';waitingId.value=id;waiting.value=true;}
+ defineExpose({handleBack:back,open,openWaiting});
 </script>
 <template>
 <section class="wolf-room" :class="{'wolf-playing':u.view}" aria-label="多人狼人杀">
  <div v-if="!u.view" class="wolf-lobby">
-  <span class="wolf-kicker">MOONLIGHT · 6+</span><h2>狼人杀</h2><p>六人起玩，好友可继续加入。按入座人数配牌，12人起由全员投票选择特殊身份。</p>
+  <span class="wolf-kicker">MOONLIGHT · 6+</span><h2>狼人杀</h2><p>六人起玩，好友可继续加入。按入座人数配牌，12人起由你选择本局的特殊身份。</p>
   <div class="wolf-rule-chips"><span>6人起</span><span>按人数配牌</span><span>神职各一名</span></div>
   <p class="wolf-muted">6～16人 · 按人数匹配阵容 · 9人起设警长</p>
   <GameRoomLobby v-if="waiting" :key="waitingId||'new'" :w="w" kind="werewolf" :lobby-id="waitingId" @created="waitingId=$event" @ready="readyGame" @back="waiting=false"/>
@@ -56,14 +69,14 @@ const boardTitle=computed(()=>u.view?.board?.stage==='wolf'?'投票选择功能�
 
   <div class="wolf-table">
    <aside v-for="side in [0,1]" :key="side" class="wolf-seats" :class="side?'wolf-right':'wolf-left'" :aria-label="side?'右侧座位':'左侧座位'">
-    <div v-for="p in u.view.players.filter((_,i)=>i%2===side)" :key="p.id" class="wolf-seat" :class="{'wolf-dead':!p.alive,'wolf-speaking':u.view.speaking===p.id||u.recapSpeaker===p.id}">
-     <span class="wolf-seat-number">{{u.view.players.findIndex(x=>x.id===p.id)+1}}号</span><div class="wolf-portrait" :class="{'wolf-sheriff':u.view.office?.sheriff===p.id}" :aria-label="u.view.office?.sheriff===p.id?'警长 · '+p.name:undefined"><span v-if="u.view.office?.sheriff===p.id" class="wolf-badge" aria-label="警徽">★</span><TerminalActorAvatar :w="w" :id="p.id"/><b v-if="!p.alive" class="wolf-death">死亡</b></div><strong :title="p.name">{{p.name}}</strong><small v-if="u.recapSpeaker===p.id">复盘中…</small><small v-if="revealedRole(p.id)" class="wolf-revealed-role">{{revealedRole(p.id)}}</small><small v-else-if="u.view.speaking===p.id">{{u.view.phase==='lastwords'?'遗言中':'发言中'}}</small><small v-else-if="p.id==='player'">我</small>
+    <div v-for="p in tableSide(u.view.players,side)" :key="p.id" class="wolf-seat" :class="{'wolf-dead':!p.alive,'wolf-speaking':u.view.speaking===p.id||u.recapSpeaker===p.id}">
+     <span class="wolf-seat-number">{{u.view.players.findIndex(x=>x.id===p.id)+1}}号</span><button type="button" class="wolf-portrait wolf-mark-button" :disabled="!u.canMark" :class="{'wolf-sheriff':u.view.office?.sheriff===p.id,'wolf-candidate':u.runningForSheriff.includes(p.id)}" :aria-label="p.name+'，标记身份'+(u.marks?.[p.id]?'，已标记'+wolfRoleNames[u.marks[p.id]]:'')" @click="editMark(p.id)"><img v-if="u.marks?.[p.id]" class="wolf-mark-icon" :src="markImage(u.marks[p.id])" :alt="wolfRoleNames[u.marks[p.id]]"/><span v-if="u.view.office?.sheriff===p.id" :aria-label="'警长 · '+p.name"><span class="wolf-badge" aria-label="警徽">★</span></span><TerminalActorAvatar :w="w" :id="p.id"/><b v-if="!p.alive" class="wolf-death">死亡</b></button><strong :title="p.name">{{p.name}}</strong><small v-if="u.recapSpeaker===p.id">复盘中…</small><small v-if="revealedRole(p.id)" class="wolf-revealed-role">{{revealedRole(p.id)}}</small><small v-else-if="u.view.speaking===p.id">{{u.view.phase==='lastwords'?'遗言中':'发言中'}}</small><small v-else-if="p.id==='player'">我</small>
     </div>
    </aside>
    <div ref="feed" class="wolf-feed" role="log" aria-label="公开聊天区" aria-live="polite" aria-relevant="additions text">
-    <article v-for="(line,i) in u.view.publicLog" :key="i" class="wolf-message" :class="{'wolf-host':line.speaker==='host','wolf-mine':line.speaker==='player'}"><small>{{line.speaker==='host'?'主持':name(line.speaker)}}</small><p>{{line.speaker==='player'?line.text:spoken(line.text)}}</p></article>
-    <section v-if="u.view.phase==='setup'" class="wolf-board" aria-label="开场全员投票">
-     <h3>{{boardTitle}}</h3><p>每人一票 · 还有 {{u.view.board?.pending.length}} 人未投 · 最高票并列时抽签</p>
+    <article v-for="(line,i) in u.view.publicLog" :key="i" class="wolf-message" :class="{'wolf-host':line.speaker==='host','wolf-mine':line.speaker==='player'}"><small>{{line.speaker==='host'?'主持':name(line.speaker)}}</small><p>{{line.speaker==='player'||line.speaker==='host'?line.text:spoken(line.text)}}</p></article>
+    <section v-if="u.view.phase==='setup'" class="wolf-board" aria-label="开场选择身份板">
+     <h3>{{boardTitle}}</h3><p>选定的身份会加入本局牌组，全部选完后随机发牌。</p>
      <p v-if="u.view.players.length===16">16人局固定丘比特，预言家、女巫、猎人固定；补充位选白痴或守卫。</p>
      <p v-else>预言家、女巫、猎人固定；特别神职只选一个，村民数量不变。{{u.view.players.length>=14?'另一神职位选白痴或守卫。':''}}</p>
      <button v-for="role in u.boardChoices" :key="role" type="button" :aria-pressed="u.target===role" :disabled="u.blocked||u.humanAction!=='board'" @click="u.target=role"><strong>{{wolfRoleNames[role]}}</strong><span>{{wolfRoleDescription(role,4,u.view.players.length)}}</span></button>
@@ -79,9 +92,9 @@ const boardTitle=computed(()=>u.view?.board?.stage==='wolf'?'投票选择功能�
    <template v-if="u.view.winner"><p class="wolf-result">{{wolfWinnerName(u.view.winner)+'阵营获胜'}}<small>全员身份已公开 · 已复盘 {{u.recapLines.length}}/{{u.view.players.length}} 人</small></p>
     <div class="wolf-actions wolf-recap-actions"><button type="button" class="wolf-primary" :disabled="u.blocked||!u.recapPending.length" @click="u.recap">{{!u.recapPending.length?'角色复盘已完成':u.recapLines.length?'继续本局复盘':'本局复盘'}}</button><button data-preview-nav v-if="u.canRecapPlayer" type="button" :disabled="u.blocked" @click="showRecapDraft=!showRecapDraft">{{showRecapDraft?'收起我的感想':'我也说两句'}}</button></div>
    </template>
-   <template v-else-if="u.humanAction==='board'"><p>{{u.target?'已选：'+wolfRoleNames[u.target as keyof typeof wolfRoleNames]:'在聊天区选择本轮想玩的身份'}}</p><button type="button" class="wolf-primary" :disabled="u.blocked||!u.boardChoices.includes(u.target as keyof typeof wolfRoleNames)" @click="u.submit('choose')">确认本轮投票</button></template>
+   <template v-else-if="u.humanAction==='board'"><p>{{u.target?'已选：'+wolfRoleNames[u.target as keyof typeof wolfRoleNames]:'请从上方选择要加入牌组的身份'}}</p><button type="button" class="wolf-primary" :disabled="u.blocked||!u.boardChoices.includes(u.target as keyof typeof wolfRoleNames)" @click="u.submit('choose')">确认选择</button></template>
    <template v-else-if="u.humanAction==='nominate'"><p>是否上警竞选警长？</p><div class="wolf-actions"><button :disabled="u.blocked" @click="u.submit('join')">上警竞选</button><button :disabled="u.blocked" @click="u.submit('skip')">不上警</button></div></template><template v-else-if="u.humanAction==='direction'"><p>选择本轮发言方向，你将最后归票。</p><div class="wolf-actions"><button :disabled="u.blocked" @click="u.submit('left')">从警左开始</button><button :disabled="u.blocked" @click="u.submit('right')">从警右开始</button></div></template>
-   <template v-else-if="u.humanAction==='speak'"><label for="wolf-speech">{{u.view.phase==='lastwords'?'留下你的遗言':'轮到你发言'}}</label><textarea id="wolf-speech" v-model="u.draft" rows="2" maxlength="1600" :disabled="u.blocked" placeholder="说说你的判断…"/><button type="button" class="wolf-primary" :disabled="u.blocked||!u.draft.trim()" @click="u.submit('speak')">发言结束 · 下一位</button></template>
+   <template v-else-if="composeSpeech"><label for="wolf-speech">{{u.humanAction==='speak'?(u.view.phase==='lastwords'?'留下你的遗言':'轮到你发言'):'发言草稿'}}</label><textarea id="wolf-speech" v-model="u.draft" rows="2" maxlength="1600" placeholder="说说你的判断…"/><button type="button" class="wolf-primary" :disabled="u.humanAction!=='speak'||u.blocked||!u.draft.trim()" @click="u.submit('speak')">{{u.humanAction==='speak'?'发言结束 · 下一位':'等待轮到你'}}</button><button v-if="!u.working&&!u.humanAction" :disabled="u.blocked" @click="u.resume">继续{{phase}}</button></template>
    <template v-else-if="u.humanAction">
     <div v-if="u.humanAction==='knife'&&u.view.opinions?.length" class="wolf-council"><small>狼队私下讨论 · 只有你可见</small><p v-for="o in u.view.opinions" :key="o.id"><b>{{name(o.id)}}</b>：建议刀 {{name(o.target)}}。{{spoken(o.reason)}}</p></div>
     <p v-if="u.humanAction==='medicine'">{{u.view.victim?'今晚刀口：'+name(u.view.victim):'解药已用完，今晚刀口不可见。'}}</p>
@@ -96,8 +109,9 @@ const boardTitle=computed(()=>u.view?.board?.stage==='wolf'?'投票选择功能�
  </template>
  <p v-if="u.error" class="wolf-error" role="alert">{{u.error}}</p>
  <footer class="wolf-footer"><button data-preview-nav type="button" :aria-expanded="showRules" @click="showRules=!showRules">{{showRules?'收起规则':'查看规则'}}</button><button data-preview-nav v-if="u.view" type="button" @click="u.back">返回对局列表</button></footer>
+ <dialog ref="markDialog" class="wolf-info wolf-mark-dialog" aria-label="标记身份" @keydown.stop><header><strong>{{name(markPlayer)}} · 我的标记</strong><button type="button" @click="markDialog?.close()">关闭</button></header><div class="wolf-mark-grid"><button v-for="(label,role) in wolfRoleNames" :key="role" type="button" :aria-pressed="u.marks?.[markPlayer]===role" @click="chooseMark(role)"><img :src="markImage(role)" alt=""/>{{label}}</button></div><button type="button" @click="chooseMark(null)">清除标记</button> <a :href="markLicense" download="Fluent-Emoji-LICENSE.txt">图标许可</a></dialog>
  <dialog ref="info" class="wolf-info" aria-label="身份与规则" @keydown.stop @cancel="closeInfo" @close="closeInfo"><header><strong>{{showRole?'我的身份':'本局规则'}}</strong><button data-preview-nav type="button" autofocus @click="closeInfo">关闭</button></header>
-  <div v-if="showRole&&u.view&&!u.spectating" class="wolf-private" aria-label="仅自己可见的身份"><strong>{{u.view.selfRole?wolfRoleNames[u.view.selfRole]:'观战'}}</strong><p v-if="u.view.selfRole" class="wolf-role-help">{{wolfRoleDescription(u.view.selfRole,u.view.gameVersion||1,u.view.players.length)}}</p><p v-if="u.view.wolfIds">狼队：{{u.view.wolfIds.map(name).join('、')}}</p><p v-for="i in u.view.inspections" :key="i.day">第{{i.day}}夜查验 {{name(i.target)}}：{{i.result==='wolf'?'狼人':'好人'}}</p><p v-if="u.view.medicine">解药{{u.view.medicine.antidote?'剩余1瓶':'已用完'}} · 毒药{{u.view.medicine.poison?'剩余1瓶':'已用完'}}</p><p v-if="u.view.special?.lovers?.length">情侣：{{u.view.special.lovers.map(name).join('、')}}。{{u.view.special.third?'你属于情侣与丘比特第三方，淘汰其他所有人获胜。':'情侣保持原阵营。'}}</p><p v-if="u.view.special?.dreamLast">上一晚梦游者：{{name(u.view.special.dreamLast)}}</p><p v-if="u.view.special?.charmLast">上一晚魅惑选择：{{name(u.view.special.charmLast)}}</p><p v-for="i in u.view.special?.graves" :key="i.day">第{{i.day}}天被放逐的 {{name(i.target)}} 是{{i.result==='wolf'?'狼人':'好人'}}。</p><small>只在你的视角展示</small></div>
+  <div v-if="showRole&&u.view&&!u.spectating" class="wolf-private" aria-label="仅自己可见的身份"><strong>{{u.view.selfRole?wolfRoleNames[u.view.selfRole]:'观战'}}</strong><p v-if="u.view.selfRole" class="wolf-role-help">{{wolfRoleDescription(u.view.selfRole,u.view.gameVersion||1,u.view.players.length)}}</p><p v-if="u.view.wolfIds">狼队：{{u.view.wolfIds.map(name).join('、')}}</p><p v-for="i in u.view.inspections" :key="i.day">第{{i.day}}夜查验 <b class="wolf-inspect-number">{{seatNumber(i.target)}}号</b> {{name(i.target)}}：{{i.result==='wolf'?'狼人':'好人'}}</p><p v-if="u.view.medicine">解药{{u.view.medicine.antidote?'剩余1瓶':'已用完'}} · 毒药{{u.view.medicine.poison?'剩余1瓶':'已用完'}}</p><p v-if="u.view.special?.lovers?.length">情侣：{{u.view.special.lovers.map(name).join('、')}}。{{u.view.special.third?'你属于情侣与丘比特第三方，淘汰其他所有人获胜。':'情侣保持原阵营。'}}</p><p v-if="u.view.special?.dreamLast">上一晚梦游者：{{name(u.view.special.dreamLast)}}</p><p v-if="u.view.special?.charmLast">上一晚魅惑选择：{{name(u.view.special.charmLast)}}</p><p v-for="i in u.view.special?.graves" :key="i.day">第{{i.day}}天被放逐的 {{name(i.target)}} 是{{i.result==='wolf'?'狼人':'好人'}}。</p><small>只在你的视角展示</small></div>
  <p v-if="showRules" class="wolf-rules">{{u.view?.phase==='setup'?'选完功能狼和可变神职后，主持人将公布完整阵容和胜利条件，再发放身份。':werewolfRulesFor((u.view ? u.view.gameVersion || 1 : 3),u.view?.players.length||12,u.view?.board?.selected)}}</p>
  </dialog>
 </section>
@@ -166,4 +180,12 @@ const boardTitle=computed(()=>u.view?.board?.stage==='wolf'?'投票选择功能�
  #academy-workspace .wolf-room .wolf-controls:has(#wolf-speech)>.wolf-primary{grid-column:2;grid-row:2;align-self:stretch;font-size:11px!important}
  #academy-workspace .wolf-room .wolf-controls textarea{grid-column:1;grid-row:2;height:32px;min-height:32px;margin:0!important}
 }
+#academy-workspace .wolf-room .wolf-mark-button{display:block;min-height:0;min-width:0;border:0!important;padding:0!important;background:transparent!important;border-radius:50%}
+#academy-workspace .wolf-portrait.wolf-candidate .pt-avatar{outline:3px solid #f1c65c;outline-offset:1px}
+#academy-workspace .wolf-mark-icon{position:absolute;z-index:2;left:-3px;top:-8px;width:21px;height:21px;object-fit:contain;filter:drop-shadow(0 1px 2px #151321)}
+#academy-workspace .wolf-inspect-number{border-radius:4px;background:#463951;color:#ffe291;padding:1px 4px}
+#academy-workspace .wolf-host p{white-space:pre-line}
+#academy-workspace .wolf-mark-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:8px 0}
+#academy-workspace .wolf-mark-grid img{width:25px;height:25px;display:block;margin:auto}
+#academy-workspace .wolf-mark-grid button[aria-pressed=true]{outline:2px solid #f1c65c}
 </style>

@@ -1,0 +1,11 @@
+<script setup lang="ts">
+import {computed,ref} from 'vue';
+import type {ViewModel} from '../app/useWorkspace';
+const props=defineProps<{w:ViewModel}>(),saved=ref(''),saving=ref(false);
+const profile=computed(()=>props.w.terminalImageProfile);
+const selected=computed({get:()=>props.w.preferences.terminalImageProfile||'',set:(id:string)=>{if(id)props.w.preferences.terminalImageProfile=id;else delete props.w.preferences.terminalImageProfile;saved.value='';}});
+function add(){const id=props.w.addProfile();if(!id)return;selected.value=id;const p=props.w.preferences.profiles.find(p=>p.id===id)!;p.name='终端图片 API';p.stream=false;}
+async function save(){if(!profile.value||saving.value)return;saving.value=true;try{saved.value=await props.w.connectProfile(profile.value)?'终端图片 API 已保存。':props.w.problem;}finally{saving.value=false;}}
+</script>
+<template><section class="api-extra terminal-image-settings" aria-label="终端图片 API"><h3>终端图片 API</h3><p class="rail-note">用于人设图与终端论坛日常配图。人设图支持选择或自定义风格；论坛配图继续只生成美景、美食、动物和静物。</p><div class="actions"><label>图片接口<select v-model="selected" :disabled="w.busy||saving"><option value="">不启用图片生成</option><option v-for="p in w.preferences.profiles.filter(p=>p.id!==w.preferences.embeddingProfile)" :key="p.id" :value="p.id">{{p.name}}</option></select></label><button type="button" :disabled="w.busy||saving||w.preferences.profiles.length>=30" @click="add">新增图片 API</button></div>
+<form v-if="profile" @submit.prevent="save"><div class="api-identity-fields"><label>名称<input v-model="profile.name" maxlength="80" /></label><label>图片 API URL<input v-model="profile.apiBaseUrl" placeholder="https://你的服务地址/v1" maxlength="2000" /></label><label>图片 API Key<input v-model="w.credentials[profile.id]" type="password" autocomplete="off" /></label><label>超时等待（秒）<input v-model.number="w.preferences.terminalImageTimeoutSeconds" type="number" min="30" max="1800" step="1" placeholder="180" /></label><small>默认180秒，可设置30～1800秒，人设图、手动与自动配图共用。</small><label>图片模型<input v-model="profile.model" placeholder="填写图片生成模型名称" maxlength="150" /></label></div><p class="rail-note">支持 OpenAI 兼容图片生成接口。保存后可在人设页生成人物图片；论坛可手动生成配图，刷新动态也会随机为新帖生成照片。图片请求可能产生费用。保存本身不调用模型。</p><button type="submit" :disabled="saving||w.busy">{{saving?'保存中…':'保存图片 API'}}</button><p v-if="saved" role="status">{{saved}}</p></form></section></template>

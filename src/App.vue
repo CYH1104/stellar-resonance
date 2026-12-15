@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import PreviewBar from './components/PreviewBar.vue';
 import {isPreview} from './app/previewMode';
+import UpdateNotice from './components/UpdateNotice.vue';
+import {terminalNavigation} from './app/terminalNavigation';
 const CloudBackupView=defineAsyncComponent(()=>import('./components/CloudBackupView.vue'));
 import DialogShell from './components/DialogShell.vue';
+import {imageShare} from './app/imageShare';
+const ShareImageDialog=defineAsyncComponent(()=>import('./components/ShareImageDialog.vue'));
+const UpdateLog=defineAsyncComponent(()=>import('./components/UpdateLog.vue'));
 import {useConfigurationDraft} from './app/useConfigurationDraft';
 import {configurationEditorsKey} from './app/configurationEditors';
 import {provide,defineAsyncComponent,defineComponent,h} from 'vue';
@@ -284,12 +289,15 @@ function usePersona(persona:Persona){setMasterPersona(persona);w.home();w.resetN
 
 
 <template>
+ <ShareImageDialog v-if="imageShare" :key="imageShare.id" :request="imageShare" />
+ <UpdateLog :ready="!w.loading" :channel="w.localService?.capabilities.channel" />
+ <UpdateNotice v-if="!w.loading && !isPreview()" :export-backup="w.exportBackup" />
  <PreviewBar v-if="isPreview()" @navigate="previewNavigate"/>
   <div class="workspace-save-status" :class="{'mobile-save-expired':saveToastExpired}"><button type="button" :disabled="w.loading||w.storageStatus==='saving'" @click="configuration.dirty.value?configuration.save():w.save()">立即保存</button><SaveStatus :status="w.storageStatus" :saved-at="w.lastSaved" :error="w.storageError" /></div><NoticeHost /><CompletionPulse :busy="w.busy" /><DismissibleNotice :message="w.problem" error /><DismissibleNotice :message="['正在保存…','已保存在本机'].includes(w.notice)?'':w.notice" />
 
   <OpeningView v-if="entry==='opening'" :w="w" @start="start" @continue="resume" @settings="settings" />
 
-  <div v-else class="app-shell" :inert="w.backupWorking||undefined"><FloatingGroupChat v-if="w.active && w.terminalEnabled" :visible="!library&&w.panel==='story'" :w="w" />
+  <div v-else class="app-shell" :inert="w.backupWorking||undefined"><FloatingGroupChat v-if="w.active && (w.terminalEnabled||terminalNavigation?.sessionId===w.active.id)" :visible="!library&&(w.panel==='story'||!!terminalNavigation&&terminalNavigation.sessionId===w.active?.id)" :w="w" />
 
     <WorkspaceNavigation :w="w" :embedded="embedded" @navigate="navigate" @start="start" @resume="resume" @home="opening" @reset="layout.reset()" @personas="guardNavigation(()=>{library=true})||(library=true)" />
 

@@ -30,7 +30,7 @@ const opened=ref(new Set<number>());function toggleBlock(index:number,event:Even
 <template><div class="story-content">
   <template v-for="(chunk,chunkIndex) in chunks" :key="chunkIndex">
   <HtmlMessageFrame v-if="chunk.kind==='html'&&!streaming" :content="chunk.text" :context="htmlContext" :highlighted="highlighted" />
-  <p v-else-if="chunk.kind==='html'" class="narrative">正在接收页面内容…</p>
+  <p v-else-if="chunk.kind==='html'" class="narrative" data-share-exclude>正在接收页面内容…</p>
   <template v-else v-for="(block,index) in chunk.blocks" :key="index">
     <p v-if="block.kind==='text'" class="narrative"><StoryInline :text="block.text" /></p>
     <section v-else-if="block.kind==='slate'" class="scene-slate" aria-label="场景信息">
@@ -45,6 +45,6 @@ const opened=ref(new Set<number>());function toggleBlock(index:number,event:Even
   </template>
   <details v-for="(block,index) in normalized.blocks" :key="'builtin-'+index" class="builtin-output-card" @toggle="toggleBlock(index,$event)"><summary>{{block.title}}</summary><p v-if="opened.has(index)" class="narrative">{{block.text}}</p></details>
   <p v-if="regexErrors.length" class="rail-note" role="status">{{regexErrors.join('；')}}</p>
-  <p v-if="!chunks.length&&!normalized.blocks.length&&placeholder" class="narrative">{{placeholder}}</p>
+  <p v-if="!chunks.length&&!normalized.blocks.length&&placeholder" class="narrative" data-share-exclude>{{placeholder}}</p>
 </div></template>
 <style scoped>.builtin-output-card{border:1px solid var(--line,#b8b1a6);border-radius:8px;padding:12px;margin:12px 0}.builtin-output-card>p{max-height:360px;overflow:auto;white-space:pre-wrap}.builtin-output-card>summary{cursor:pointer}</style>

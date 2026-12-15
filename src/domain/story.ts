@@ -1,3 +1,12 @@
+import {sessionStickers,cleanLibrary} from './stickerLibrary.ts';
+import {shortcutFields} from './textShortcuts.ts';
+import {forumReplyBatchPrefix,hasForumAIResponse,type ForumAIReply} from './forumReplyRouting.ts';
+import {terminalAnchor} from './terminalLedger.ts';
+import {restoreStickerBodies,restoreTerminalPosts,visibleTerminalPosts,validateTerminalForum,visibleForumReplies,validateForumAnchor} from './terminalForum.ts';
+import {validateForumSession,visiblePlayerForum,selectedForumSticker} from './forumData.ts';
+import {forumProfile,ensureForumProfiles} from './forumProfiles.ts';
+import {cleanSticker,characterStickerMessage,type TerminalSticker} from './terminalChat.ts';
+import {cleanWorldbookEntryStates} from './sessionSettings.ts';
 import {cleanPresetOutputParsing} from './outputParsing.ts';
 import {cleanBackupArchive,assertBackupSnapshotFields} from './backupArchive.ts';
 import {cleanSceneSnapshot} from './storyScene.ts';
@@ -36,8 +45,8 @@ export const uid = () => crypto.randomUUID();
 export const copy = <T>(value: T): T => value === undefined ? value : JSON.parse(JSON.stringify(value)) as T;
 export const now = () => new Date().toISOString();
 export function defaults(): Preferences {
-  const profile = (id: string, name: string, model: string) => ({ id, name, providerId: 'approved-provider', model, temperature: 0.7, maxTokens: 32000 });
-  return { presetOutputParsing:{},showRelationGraph:false,preservePresetOutputs:false,regexRules:[],memorySummaryInterval:1,stateEnabled:true,randomEventProbability:30,randomEventInstruction:'',stateProfile:'main',worldbooks:[],defaultWorldbookIds:[],layout:defaultLayout(),suggestionsEnabled:true,randomEventProfile:'main',forumReplyEnabled:false,forumReplyProfile:'main',mode: 'demo', diceEnabled: false, vectorEnabled: false, profiles: [profile('main', '主 API', ''), profile('aux', '副 API 1', ''), profile('embed', '向量 API', '')], mainProfile: 'main', auxiliaryProfile: 'aux', embeddingProfile: 'embed',auxiliaryProfiles:['aux'],storyProfile:'main',summaryProfile:'main',suggestionsProfile:'main',personaProfile:'main',terminalEnabled:false,terminalOrder:'story-first' as const, presetParameters:{},presets: [{ id: 'default', name: '基础叙事', content: '使用清晰中文叙事，停在需要玩家选择的地方。', enabled: true }], shortcuts: [],activePreset:'legacy',theaters:cleanTheaters(undefined) };
+  const profile = (id: string, name: string, model: string) => ({ id, name, providerId: 'approved-provider', model, temperature: 0.7, maxTokens: 32000, stream: true });
+  return { presetOutputParsing:{},showRelationGraph:false,preservePresetOutputs:false,regexRules:[],memorySummaryInterval:1,stateEnabled:true,randomEventProbability:30,randomEventInstruction:'',stateProfile:'main',worldbooks:[],defaultWorldbookIds:[],layout:defaultLayout(),suggestionsEnabled:true,randomEventProfile:'main',forumReplyEnabled:false,forumReplyProfile:'aux',mode: 'demo', diceEnabled: false, vectorEnabled: false, profiles: [profile('main', '主 API', ''), profile('aux', '副 API 1', ''), profile('embed', '向量 API', '')], mainProfile: 'main', auxiliaryProfile: 'aux', embeddingProfile: 'embed',auxiliaryProfiles:['aux'],storyProfile:'main',summaryProfile:'aux',suggestionsProfile:'main',personaProfile:'aux',terminalEnabled:false,terminalOrder:'story-first' as const, presetParameters:{},presets: [{ id: 'default', name: '基础叙事', content: '使用清晰中文叙事，停在需要玩家选择的地方。', enabled: true }], shortcuts: [],activePreset:'legacy',theaters:cleanTheaters(undefined) };
 }
 export function initialState(name: string): WorldState {
   const actor = (id: string, label: string, affinity: number): ActorState => ({ id, name: label, energy: 80, focus: 70, affinity, present: true, primaryGender: '', secondaryGender: '', innerThought: '' });
@@ -45,7 +54,7 @@ export function initialState(name: string): WorldState {
 }
 export function newSession(name: string, persona: Persona, opening: string): Session {
   persona=normalizePersona(persona);
-  return { worldbookIds:[],id: uid(), name: name.trim() || '新的旅程', createdAt: now(), updatedAt: now(), persona: copy(persona), opening: opening.trim() || '你来到一处虚构的星际接待站。引导员向你招手，等待你开口。', initial: initialState(persona.name), turns: [], memories: [], suggestions: [], forumActivity: {} };
+  return { theaterSettings:cleanTheaters(undefined),worldbookIds:[],id: uid(), name: name.trim() || '新的旅程', createdAt: now(), updatedAt: now(), persona: copy(persona), opening: opening.trim() || '你来到一处虚构的星际接待站。引导员向你招手，等待你开口。', initial: initialState(persona.name), turns: [], memories: [], suggestions: [], forumActivity: {} };
 }
 
 export function rollDice(): Dice {
@@ -74,21 +83,23 @@ function actorPatch(value: unknown, character = false,legacy=false): ActorPatch 
   for (const field of ['energy', 'focus'] as const) if (value[field] !== undefined) { if (!bounded(value[field])) throw new Error('旧版状态数值不合法'); patch[field] = value[field]; }
   return separateIdentityAbility(patch);
 }
-function forumPosts(value: unknown): ForumPost[] {
+function forumPosts(value: unknown,actors:{id:string}[]): ForumPost[] {
   if (!Array.isArray(value) || value.length > 12) throw new Error('论坛动态格式或数量不正确');
   const ids = new Set<string>();
   return value.map(post => {
-    if (!record(post) || Object.keys(post).some(k => !['id', 'authorName', 'content', 'topic', 'comments', 'type', 'time'].includes(k)) || !shortText(post.id, 128, true) || ids.has(post.id) || !shortText(post.authorName, 80, true) || !shortText(post.content, 3000, true)) throw new Error('论坛动态不合法');
+    if (!record(post) || Object.keys(post).some(k => !['id', 'authorName', 'content', 'topic', 'comments', 'type', 'time','authorId','sticker'].includes(k)) || !shortText(post.id, 128, true) || ids.has(post.id) || !shortText(post.authorName, 80, true) || !shortText(post.content, 3000, !post.sticker)) throw new Error('论坛动态不合法');
     ids.add(post.id);
     const item: ForumPost = { id: post.id, authorName: post.authorName, content: post.content };
+    if(post.authorId!==undefined){if(!shortText(post.authorId,128,true)||post.authorId==='player'||!actors.some(a=>a.id===post.authorId))throw Error('论坛作者不存在');item.authorId=post.authorId;}
+    if(post.sticker!==undefined)item.sticker=cleanSticker(post.sticker);
     for(const field of ['type','time'] as const)if(post[field]!==undefined){if(!shortText(post[field],field==='type'?40:80))throw new Error('论坛类型或时间不正确');item[field]=post[field];}
     if (post.topic !== undefined) { if (!shortText(post.topic, 80)) throw new Error('论坛话题不正确'); item.topic = post.topic; }
     if (post.comments !== undefined) {
       if (!Array.isArray(post.comments) || post.comments.length > 16) throw new Error('论坛评论数量不正确');
       const commentIds = new Set<string>();
       item.comments = post.comments.map(comment => {
-        if (!record(comment) || Object.keys(comment).some(k => !['id', 'authorName', 'content'].includes(k)) || !shortText(comment.id, 128, true) || commentIds.has(comment.id) || !shortText(comment.authorName, 80, true) || !shortText(comment.content, 1000, true)) throw new Error('论坛评论不合法');
-        commentIds.add(comment.id); return { id: comment.id, authorName: comment.authorName, content: comment.content };
+        if (!record(comment) || Object.keys(comment).some(k => !['id', 'authorName', 'content','authorId','sticker'].includes(k)) || !shortText(comment.id, 128, true) || commentIds.has(comment.id) || !shortText(comment.authorName, 80, true) || !shortText(comment.content, 1000, !comment.sticker)) throw new Error('论坛评论不合法');
+        commentIds.add(comment.id);if(comment.authorId!==undefined&&(!shortText(comment.authorId,128,true)||comment.authorId==='player'||!actors.some(a=>a.id===comment.authorId)))throw Error('论坛评论作者不存在');return {id:comment.id,authorName:comment.authorName,content:comment.content,...(comment.authorId?{authorId:comment.authorId}:{}),...(comment.sticker?{sticker:cleanSticker(comment.sticker)}:{})};
       });
     }
     return item;
@@ -122,7 +133,7 @@ export function validateOutcome(value: unknown, state: WorldState,legacy=false,t
     });
   }
   if(v.terminal!==undefined)out.terminal=cleanTerminalBatch(v.terminal,[...mvuState.characters,...out.characters||[],...terminalActors]);
-  if (v.forum !== undefined) out.forum = forumPosts(v.forum);
+  if (v.forum !== undefined) out.forum = forumPosts(v.forum,[...mvuState.characters,...out.characters||[],...terminalActors]);
   if(v.theaters!==undefined){out.theaters=cleanTheaterScenes(v.theaters);const actorIds=new Set([...state.characters,...out.characters||[],...(out.mvu?applyMvu(state,out.mvu).characters:[])].map(c=>c.id));for(const scene of out.theaters)if(scene.diary&&scene.diary.ownerId!=='player'&&!actorIds.has(scene.diary.ownerId))throw Error('日记精神体主人不存在');}
   return out;
 }
@@ -179,59 +190,96 @@ export function encounteredCharacters(session:Session,before=session.turns.lengt
   return snapshots.get(turns.length)!.characters.filter(c=>ids.has(c.id)||!!c.relationship||!session.initial.characters.some(a=>a.id===c.id));
 }
 export function visibleMemories(session: Session, before = session.turns.length): Memory[] {
-  const active = new Map(session.turns.slice(0, before).map(t => [t.id, selected(t)]));
-  return session.memories.filter(m => {if(isTerminalMemoryNote(m))return terminalNoteVisible(session,m,before);if(!m.sourceTurn)return m.kind!=='event'||session.memoryEngine!=='candidate';const v=active.get(m.sourceTurn),index=session.turns.findIndex(t=>t.id===m.sourceTurn);if(v?.status!=='complete'||v.id!==m.sourceVariant)return false;if(session.memoryEngine!=='candidate')return true;if(!m.source||m.source.sessionId!==session.id||m.source.sourceTextHash!==textHash(JSON.stringify([session.turns[index].input,v.text])))return false;return m.source.sourceStateRevision===memorySignature({input:session.turns[index].input,story:v.text,before:stateAt(session,index),after:stateAt(session,index+1),event:v.outcome?.event,diceEvent:v.outcome?.diceEvent});});
+  const active = new Map(session.turns.slice(0, before).map((t,index) => [t.id,{variant:selected(t),index}]));
+  let snapshots:Map<number,WorldState>|undefined;
+  return session.memories.filter(m => {
+    if(isTerminalMemoryNote(m))return terminalNoteVisible(session,m,before);
+    if(!m.sourceTurn)return m.kind!=='event'||session.memoryEngine!=='candidate';
+    const source=active.get(m.sourceTurn),v=source?.variant,index=source?.index;
+    if(v?.status!=='complete'||v.id!==m.sourceVariant||index===undefined)return false;
+    if(session.memoryEngine!=='candidate')return true;
+    if(!m.source||m.source.sessionId!==session.id||m.source.sourceTextHash!==textHash(JSON.stringify([session.turns[index].input,v.text])))return false;
+    snapshots??=statesAt(session,Array.from({length:active.size+1},(_,i)=>i));
+    return m.source.sourceStateRevision===memorySignature({input:session.turns[index].input,story:v.text,before:snapshots.get(index)!,after:snapshots.get(index+1)!,event:v.outcome?.event,diceEvent:v.outcome?.diceEvent});
+  });
 }
 /** Internal event summaries for long-term memory, not a chronicle UI. */
 export function effectiveEvents(session: Session) {
   return session.turns.flatMap((turn, index) => { const v = selected(turn); return v?.status === 'complete' && v.outcome ? [{ turnId: turn.id, title: v.outcome.event, time: v.createdAt, index: index + 1 }] : []; });
 }
-export function visibleForum(session: Session, before = session.turns.length): ForumEntry[] {
+export function visibleTheaterForum(session: Session, before = session.turns.length): ForumEntry[] {
   const turns=session.turns.slice(0,before);
   const snapshots=statesAt(session,turns.map((_,i)=>i));
-  return turns.flatMap((turn, index) => {
+  const generated=turns.flatMap((turn, index) => {
     const variant = selected(turn);
     if (variant?.status !== 'complete' || !variant.outcome) return [];
     try {
       const outcome = validateOutcome(variant.outcome, snapshots.get(index)!,false,session.terminal?.contacts);
       return (outcome.forum || []).map(post => ({ ...post, key: `forum/${variant.id}/${post.id}`, turnId: turn.id, variantId: variant.id, round: index + 1, createdAt: variant.createdAt }));
     } catch { return []; }
-  }).reverse();
+  }).reverse().map(post=>{const media=characterStickerMessage(post.content,sessionStickers(session));return {...post,...(media.sticker?{content:media.text,sticker:media.sticker}:{}),comments:post.comments?.map(c=>{const m=characterStickerMessage(c.content,sessionStickers(session));return {...c,...(m.sticker?{content:m.text,sticker:m.sticker}:{})};})};});
+  return generated;
 }
+export function visibleForum(session:Session,before=session.turns.length):ForumEntry[]{
+  const posts=session.terminalForum?visibleTerminalPosts(session,before):visibleTheaterForum(session,before);
+  return [...posts,...visiblePlayerForum(session,before)].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+}
+export const isTheaterForumKey=(key:string)=>key.startsWith('theater/forum/');
+export function theaterForumEntries(session:Session,before=session.turns.length):ForumEntry[]{return visibleTheaterForum(session,before).map(post=>({...post,key:'theater/'+post.key}));}
+export function forumPostForInteraction(session:Session,key:string){return (isTheaterForumKey(key)?theaterForumEntries(session):visibleForum(session)).find(p=>p.key===key);}
 function pruneForum(session: Session): void {
   const keys = new Set(session.turns.flatMap(t => t.variants.flatMap(v => (v.outcome?.forum || []).map(p => `forum/${v.id}/${p.id}`))));
+  for(const key of [...keys])keys.add('theater/'+key);
+  for(const post of session.forumPosts||[])keys.add('forum/player/'+post.id);
+  for(const post of session.terminalForum?.posts||[])keys.add(post.sourceKey);
   for (const key of Object.keys(session.forumActivity || {})) if (!keys.has(key)) delete session.forumActivity![key];
 }
 export function likeForum(session: Session, key: string): void {
-  if (!visibleForum(session).some(post => post.key === key)) throw new Error('该动态已不属于当前剧情');
+  if (!forumPostForInteraction(session,key)) throw new Error('该动态已不属于当前剧情');
+  ensureForumProfiles(session,stateAt(session));
   prepareForumLikes(session);
   const reactions = session.forumActivity ||= {};
   const activity = reactions[key] ||= { liked: false, replies: [] };
   activity.liked = !activity.liked; session.updatedAt = now();
 }
-export function replyForum(session: Session, key: string, text: string): string {
-  if (!visibleForum(session).some(post => post.key === key)) throw new Error('该动态已不属于当前剧情');
-  if (!shortText(text, 1000, true)) throw new Error('评论须为 1～1000 字');
+export function replyForum(session: Session, key: string, text: string, sticker?:TerminalSticker, replyTo?:string): string {
+  const post=forumPostForInteraction(session,key);
+  if (!post) throw new Error('该动态已不属于当前剧情');
+  if(replyTo!==undefined&&(!shortText(replyTo,128,true)||[...(post.comments||[]),...visibleForumReplies(session,key)].filter(c=>c.id===replyTo).length!==1))throw new Error('原评论已不存在或不属于当前剧情，请重新选择回复对象');
+  if (!shortText(text, 1000, !sticker)) throw new Error('评论须为 1～1000 字');
   const activity = (session.forumActivity ||= {})[key] ||= { liked: false, replies: [] };
   if (activity.replies.length >= 100) throw new Error('单条动态的本机评论已达上限');
-  activity.replies.push({ id: uid(), text: text.trim(), createdAt: now() }); session.updatedAt = now();return activity.replies.at(-1)!.id;
+  const selectedSticker=selectedForumSticker(session,sticker);ensureForumProfiles(session,stateAt(session));activity.replies.push({id:uid(),anchor:terminalAnchor(session),text:text.trim(),createdAt:now(),authorId:'player',authorName:forumProfile(session,'player').nickname,...(replyTo?{replyTo}:{}),...(selectedSticker?{sticker:selectedSticker}:{})}); session.updatedAt = now();return activity.replies.at(-1)!.id;
+}
+/** A reply can target a player post itself or one of its saved user comments. */
+function forumReplyActivity(session:Session,key:string,replyTo:string){
+ const post=forumPostForInteraction(session,key);if(!post)throw new Error('该动态已不属于当前剧情');
+ const activity=session.forumActivity?.[key];
+ if(post.authorId==='player'&&key==='forum/player/'+post.id&&replyTo===post.id)return activity||{liked:false,replies:[]};
+ if(!activity||!visibleForumReplies(session,key).some(r=>r.id===replyTo&&r.kind!=='ai'))throw new Error('原评论已不存在');
+ return activity;
 }
 export function addForumAIReply(session:Session,key:string,replyTo:string,reply:{authorName:string;authorId:string;content:string}):void{
-  if(!visibleForum(session).some(post=>post.key===key))throw new Error('该动态已不属于当前剧情');
-  const activity=session.forumActivity?.[key];if(!activity||!activity.replies.some(r=>r.id===replyTo&&r.kind!=='ai'))throw new Error('原评论已不存在');
-  if(activity.replies.some(r=>r.kind==='ai'&&r.replyTo===replyTo))return;
+  const activity=forumReplyActivity(session,key,replyTo);
+  if(hasForumAIResponse(visibleForumReplies(session,key),key,replyTo))return;
   const text=stripReasoning(reply.content).trim();if(!shortText(text,1000,true)||!shortText(reply.authorName,80,true)||!shortText(reply.authorId,128,true)||activity.replies.length>=100)throw new Error('论坛回复格式或数量不正确');
-  activity.replies.push({id:uid(),text,createdAt:now(),kind:'ai',authorName:reply.authorName,authorId:reply.authorId,replyTo});session.updatedAt=now();
+  (session.forumActivity||={})[key]=activity;activity.replies.push({id:uid(),createdAt:now(),anchor:terminalAnchor(session),kind:'ai',authorName:reply.authorName,authorId:reply.authorId,replyTo,...characterStickerMessage(text,sessionStickers(session))});ensureForumProfiles(session,stateAt(session));session.updatedAt=now();
 }
 /** Validate the whole response before committing any comment; repeated delivery is idempotent. */
-export function addForumAIReplies(session:Session,key:string,replyTo:string,replies:{authorName:string;authorId:string;content:string}[]):void{
-  if(!visibleForum(session).some(post=>post.key===key))throw new Error('该动态已不属于当前剧情');
-  const activity=session.forumActivity?.[key];if(!activity||!activity.replies.some(r=>r.id===replyTo&&r.kind!=='ai'))throw new Error('原评论已不存在');
-  if(activity.replies.some(r=>r.kind==='ai'&&r.replyTo===replyTo))return;
+export function addForumAIReplies(session:Session,key:string,replyTo:string,replies:ForumAIReply[]):void{
+  const activity=forumReplyActivity(session,key,replyTo);
+  if(hasForumAIResponse(visibleForumReplies(session,key),key,replyTo))return;
   if(!Array.isArray(replies)||replies.length<5||replies.length>50||activity.replies.length+replies.length>100)throw new Error('论坛回复数量不正确或该动态评论容量不足，你的评论已保留。');
-  const seen=new Set<string>(),createdAt=now();
-  const staged=replies.map(reply=>{const text=stripReasoning(reply.content).trim();if(!shortText(text,1000,true)||!shortText(reply.authorName,80,true)||!shortText(reply.authorId,128,true))throw new Error('论坛回复格式不正确，你的评论已保留。');const normalized=text.replace(/\s+/gu,'');if(seen.has(normalized))throw new Error('论坛回复包含重复内容，你的评论已保留。');seen.add(normalized);return {id:uid(),text,createdAt,kind:'ai' as const,authorName:reply.authorName,authorId:reply.authorId,replyTo};});
-  activity.replies.push(...staged);session.updatedAt=createdAt;
+  const seen=new Set<string>(),createdAt=now(),post=forumPostForInteraction(session,key)!;
+  const targets=[post.id,...(post.comments||[]).map(c=>c.id),...visibleForumReplies(session,key).map(c=>c.id)];
+  const prefix=forumReplyBatchPrefix(key,replyTo)+uid()+'-',ids=replies.map((_,i)=>prefix+i);
+  if(ids.some(id=>activity.replies.some(r=>r.id===id)))throw Error('论坛回复标识冲突');
+  const staged=replies.map((reply,index)=>{const text=stripReasoning(reply.content).trim();if(!shortText(text,1000,true)||!shortText(reply.authorName,80,true)||!shortText(reply.authorId,128,true))throw new Error('论坛回复格式不正确，你的评论已保留。');const normalized=text.replace(/\s+/gu,'');if(seen.has(normalized))throw new Error('论坛回复包含重复内容，你的评论已保留。');seen.add(normalized);
+    let target=reply.replyTo??replyTo;
+    if(reply.replyIndex!==undefined){if(reply.replyTo!==undefined||!Number.isInteger(reply.replyIndex)||reply.replyIndex<0||reply.replyIndex>=index)throw Error('论坛回复对象不正确');target=ids[reply.replyIndex];}
+    else if(typeof target!=='string'||targets.filter(id=>id===target).length!==1)throw Error('论坛回复对象不属于当前帖子');
+    return {id:ids[index],createdAt,anchor:terminalAnchor(session),kind:'ai' as const,authorName:reply.authorName,authorId:reply.authorId,replyTo:target,...characterStickerMessage(text,sessionStickers(session))};});
+  (session.forumActivity||={})[key]=activity;activity.replies.push(...staged);ensureForumProfiles(session,stateAt(session));session.updatedAt=createdAt;
 }
 function restoreSuggestions(session:Session):void{
   const v=session.turns.length?selected(session.turns.at(-1)!):undefined;
@@ -239,6 +287,7 @@ function restoreSuggestions(session:Session):void{
 }
 export function truncate(session: Session, count: number): void {
   if (!Number.isInteger(count) || count < 0 || count > session.turns.length) throw new Error('回退位置不正确');
+  ensureForumProfiles(session,stateAt(session));
   session.turns = session.turns.slice(0, count);
   const ids = new Set(session.turns.map(t => t.id));
   const removed=session.memories.filter(m=>m.sourceTurn&&!ids.has(m.sourceTurn));
@@ -261,8 +310,10 @@ export function editMessage(session: Session, index: number, role: 'user' | 'ass
 export function finishVariant(session: Session, turnIndex: number, variant: Variant, outcome: unknown): void {
   variant.text=unwrapStoryTags(stripReasoning(variant.text));const validated=validateOutcome(scrubModelData(outcome),stateAt(session,turnIndex),false,session.terminal?.contacts);assertDiceEventBinding(validated.diceEvent,session.turns[turnIndex].dice);
   if(validated.characters?.some(actor=>actor.affinity!==undefined&&!validAffinity(actor.affinity)))throw new Error('NPC 好感度必须在 -100 到 100 之间');
+  ensureForumProfiles(session,stateAt(session));
   variant.outcome=validated;variant.status='complete';prepareForumLikes(session);restoreSuggestions(session);
   const turn=session.turns[turnIndex],before=stateAt(session,turnIndex),after=stateAt(session,turnIndex+1);
+  ensureForumProfiles(session,after);
   const sourceFingerprint=memorySignature({input:turn.input,story:variant.text,before,after,event:validated.event,diceEvent:validated.diceEvent});
   const existing=session.memories.find(m=>m.kind==='event'&&m.sourceTurn===turn.id&&m.sourceVariant===variant.id);
   if(!existing||existing.sourceFingerprint!==sourceFingerprint){
@@ -329,21 +380,25 @@ export function migrateAffinitySession(session:Session):void{
 function sanitizeSessions(sessions:Session[]):Session[]{
   if(!Array.isArray(sessions))return sessions;
   for(const s of sessions){if(!s||typeof s!=='object')continue;migrateAffinitySession(s);if(s.initial)s.initial=scrubModelData(s.initial);
-    for(const turn of Array.isArray(s.turns)?s.turns:[])for(const v of Array.isArray(turn?.variants)?turn.variants:[]){if(!v||typeof v!=='object')continue;const clean=scrubModelData(v);for(const key of Object.keys(v))delete (v as any)[key];Object.assign(v,clean);}
+    for(const turn of Array.isArray(s.turns)?s.turns:[])for(const v of Array.isArray(turn?.variants)?turn.variants:[]){if(!v||typeof v!=='object')continue;const clean=scrubModelData(v);for(const key of Object.keys(v))delete (v as any)[key];Object.assign(v,clean);
+      if(Array.isArray(v.outcome?.forum))for(const post of v.outcome.forum)restoreStickerBodies(post);
+    }
+    restoreTerminalPosts(s);
     for(const m of Array.isArray(s.memories)?s.memories:[])if(m){if(typeof m.vector?.text==='string'&&stripReasoning(m.vector.text)!==m.vector.text)delete m.vector;if(m.kind!=='note'&&typeof m.text==='string'){const text=stripReasoning(m.text);if(text!==m.text)delete m.vector;m.text=text;}}
     for(const activity of Object.values(s.forumActivity||{}))for(const r of activity.replies||[])if(r.kind==='ai')r.text=stripReasoning(r.text);
     if(Array.isArray(s.suggestions)){s.suggestions=cleanSuggestions(s.suggestions);const latest=s.turns?.at(-1);const v=latest&&selected(latest);if(v?.outcome?.suggestions!==undefined)restoreSuggestions(s);}
   }return sessions;
 }
 export function cleanPreferences(p: Preferences): Preferences {
-  return migrateApiSettings({ presetOutputParsing:cleanPresetOutputParsing(p.presetOutputParsing),showRelationGraph:p.showRelationGraph===true,...(p.characterImages!==undefined?{characterImages:cleanCharacterImages(p.characterImages)}:{}),preservePresetOutputs:p.preservePresetOutputs===true,regexRules:cleanRegexRules(p.regexRules),memorySummaryInterval:1,stateEnabled:p.stateEnabled!==false,randomEventProbability:p.randomEventProbability??30,randomEventInstruction:typeof p.randomEventInstruction==='string'?p.randomEventInstruction.slice(0,4000):'',stateProfile:p.stateProfile,worldbooks:cleanWorldbooks(p.worldbooks),defaultWorldbookIds:cleanWorldbookIds(p.defaultWorldbookIds),layout:cleanLayout(p.layout),suggestionsEnabled:p.suggestionsEnabled!==false,randomEventProfile:p.randomEventProfile,forumReplyEnabled:p.forumReplyEnabled===true,forumReplyProfile:p.forumReplyProfile,mode: p.mode, diceEnabled: !!p.diceEnabled, vectorEnabled: !!p.vectorEnabled, mainProfile: p.mainProfile, auxiliaryProfile: p.auxiliaryProfile, embeddingProfile: p.embeddingProfile,auxiliaryProfiles:p.auxiliaryProfiles,storyProfile:p.storyProfile,summaryProfile:p.summaryProfile,suggestionsProfile:p.suggestionsProfile,personaProfile:p.personaProfile,terminalProfile:p.terminalProfile,...(typeof p.terminalEnabled==='boolean'?{terminalEnabled:p.terminalEnabled}:{}),...(p.terminalOrder!==undefined?{terminalOrder:p.terminalOrder==='terminal-first'?'terminal-first' as const:'story-first' as const}:{}), profiles: p.profiles.map(x => ({ id:x.id, name:x.name, providerId:x.providerId, model:x.model, temperature:x.temperature, maxTokens:x.maxTokens,...(cleanApiUrl(x.apiBaseUrl)?{apiBaseUrl:cleanApiUrl(x.apiBaseUrl)}:{}),...(x.topP!==undefined?{topP:x.topP}:{}),...(x.frequencyPenalty!==undefined?{frequencyPenalty:x.frequencyPenalty}:{}),...(x.presencePenalty!==undefined?{presencePenalty:x.presencePenalty}:{}) })), presetParameters:cleanPresetParameters(p.presetParameters),presets: restoreKnownPromptGroups(p.presets.map(cleanPreset)), shortcuts:p.shortcuts.length===2&&p.shortcuts[0]==='观察周围的情况。'&&p.shortcuts[1]==='询问眼前的人发生了什么。'?[]:[...p.shortcuts],activePreset:p.activePreset||'legacy',theaters:cleanTheaters(p.theaters) });
+  if(p.profiles.some(x=>x.stream!==undefined&&typeof x.stream!=='boolean'))throw new Error('流式输出设置不正确');
+  return migrateApiSettings({ presetOutputParsing:cleanPresetOutputParsing(p.presetOutputParsing),showRelationGraph:p.showRelationGraph===true,...(p.characterImages!==undefined?{characterImages:cleanCharacterImages(p.characterImages)}:{}),preservePresetOutputs:p.preservePresetOutputs===true,regexRules:cleanRegexRules(p.regexRules),memorySummaryInterval:1,stateEnabled:p.stateEnabled!==false,randomEventProbability:p.randomEventProbability??30,randomEventInstruction:typeof p.randomEventInstruction==='string'?p.randomEventInstruction.slice(0,4000):'',stateProfile:p.stateProfile,worldbooks:cleanWorldbooks(p.worldbooks),defaultWorldbookIds:cleanWorldbookIds(p.defaultWorldbookIds),layout:cleanLayout(p.layout),suggestionsEnabled:p.suggestionsEnabled!==false,randomEventProfile:p.randomEventProfile,forumReplyEnabled:p.forumReplyEnabled===true,forumReplyProfile:p.forumReplyProfile,mode: p.mode, diceEnabled: !!p.diceEnabled, vectorEnabled: !!p.vectorEnabled, mainProfile: p.mainProfile, auxiliaryProfile: p.auxiliaryProfile, embeddingProfile: p.embeddingProfile,auxiliaryProfiles:p.auxiliaryProfiles,storyProfile:p.storyProfile,summaryProfile:p.summaryProfile,suggestionsProfile:p.suggestionsProfile,personaProfile:p.personaProfile,terminalImageProfile:p.terminalImageProfile,terminalImageTimeoutSeconds:p.terminalImageTimeoutSeconds,terminalProfile:p.terminalProfile,...(typeof p.terminalEnabled==='boolean'?{terminalEnabled:p.terminalEnabled}:{}),...(p.terminalOrder!==undefined?{terminalOrder:p.terminalOrder==='terminal-first'?'terminal-first' as const:'story-first' as const}:{}), profiles: p.profiles.map(x => ({ id:x.id, name:x.name, providerId:x.providerId, model:x.model, temperature:x.temperature, maxTokens:x.maxTokens,...(x.stream!==undefined?{stream:x.stream}:{}),...(cleanApiUrl(x.apiBaseUrl)?{apiBaseUrl:cleanApiUrl(x.apiBaseUrl)}:{}),...(x.topP!==undefined?{topP:x.topP}:{}),...(x.frequencyPenalty!==undefined?{frequencyPenalty:x.frequencyPenalty}:{}),...(x.presencePenalty!==undefined?{presencePenalty:x.presencePenalty}:{}) })), presetParameters:cleanPresetParameters(p.presetParameters),presets: restoreKnownPromptGroups(p.presets.map(cleanPreset)), ...shortcutFields(p),...(p.savedStickers!==undefined?{savedStickers:cleanLibrary(p.savedStickers)}:{}),activePreset:p.activePreset||'legacy',theaters:cleanTheaters(p.theaters) });
 }
 function cleanApiUrl(value:unknown):string|undefined{if(typeof value!=='string'||value.length>2000||!value.trim())return;try{const u=new URL(value.trim());if(u.username||u.password||u.search||u.hash||!['http:','https:'].includes(u.protocol))return;return u.href;}catch{return;}}
 const secretNames = new Set(['apikey', 'api_key', 'key', 'authorization', 'access_token', 'token', 'password', 'secret', '__proto__', 'prototype', 'constructor']);
 function inspect(value: unknown, depth = 0, path = ''): void {
   if (depth > 18) throw new Error('备份结构过深');
   if (!value || typeof value !== 'object') return;
-  const anchor=record(value)&&/^sessions\/\d+\/terminal\/(?:conversations\/\d+(?:\/messages\/\d+)?|rooms\/\d+\/rounds\/\d+(?:\/interactions\/\d+)?|partyRooms\/\d+\/rounds\/\d+|drawingGames\/\d+|werewolfGames\/\d+|gameInvitations\/\d+|gameLobbies\/\d+|groupInvitations\/\d+|friends\/\d+|jobs\/\d+|memories\/\d+)\/anchor$/.test(path)&&Object.keys(value).every(k=>['key','turnId','variantId','path'].includes(k))&&typeof value.key==='string'&&value.key.length<=500&&/^(?:opening:[0-9a-f]{1,8}|[^\r\n]{1,128}:[^\r\n]{1,128}:[0-9a-f]{1,8})$/.test(value.key)&&typeof value.turnId==='string'&&typeof value.variantId==='string'&&Array.isArray(value.path);
+  const anchor=record(value)&&/^sessions\/\d+\/(?:forumActivity\/.+\/replies\/\d+|terminalForum\/posts\/\d+|forumPosts\/\d+|terminal\/(?:forumProfiles\/[^/]+\/changes\/\d+|conversations\/\d+(?:\/messages\/\d+)?|rooms\/\d+\/rounds\/\d+(?:\/interactions\/\d+)?|partyRooms\/\d+\/rounds\/\d+|undercoverGames\/\d+|drawingGames\/\d+|werewolfGames\/\d+|gameInvitations\/\d+|gameLobbies\/\d+|groupInvitations\/\d+|friends\/\d+|jobs\/\d+|memories\/\d+))\/anchor$/.test(path)&&Object.keys(value).every(k=>['key','turnId','variantId','path'].includes(k))&&typeof value.key==='string'&&value.key.length<=500&&/^(?:opening:[0-9a-f]{1,8}|[^\r\n]{1,128}:[^\r\n]{1,128}:[0-9a-f]{1,8})$/.test(value.key)&&typeof value.turnId==='string'&&typeof value.variantId==='string'&&Array.isArray(value.path);
   for (const [k,v] of Object.entries(value)) { if (secretNames.has(k.toLowerCase())&&!(k==='key'&&anchor)) throw new Error('备份含凭据或不允许的字段'); inspect(v, depth+1,path?path+'/'+k:k); }
 }
 export interface SaveFailureLocation{sessionId?:string;turnId?:string;variantId?:string;round?:number}
@@ -369,10 +424,17 @@ export function parseBackup(text: string): Snapshot {
   const ids = new Set<string>();
   for (const s of value.sessions) {try{
     if (!s || typeof s.id !== 'string' || ids.has(s.id) || typeof s.name !== 'string' || typeof s.opening !== 'string' || !s.persona || typeof s.persona.name !== 'string' || !Array.isArray(s.turns) || !Array.isArray(s.memories) || !Array.isArray(s.suggestions) || !s.initial || !Array.isArray(s.initial.characters)) throw new Error('存档内容不完整');
-    if(s.terminal!==undefined)validateTerminal(s.terminal);
+    if(s.terminal!==undefined){
+      validateTerminal(s.terminal);
+      // Older manual reapplications retained metadata from an automatic branch-local request.
+      // Outgoing requests are manual contacts; incoming story requests keep their branch.
+      for(const friend of s.terminal.friends)if(friend.direction==='outgoing'&&friend.anchor){delete friend.anchor;delete friend.source;delete friend.declinedRound;}
+    }
     ids.add(s.id);
     s.persona=normalizePersona(s.persona,false);
     if(s.worldbookIds!==undefined)s.worldbookIds=cleanWorldbookIds(s.worldbookIds);
+    s.theaterSettings=cleanTheaters(s.theaterSettings===undefined?value.preferences.theaters:s.theaterSettings);
+    if(s.worldbookEntryStates!==undefined)s.worldbookEntryStates=cleanWorldbookEntryStates(s.worldbookEntryStates);
     for (const a of [s.initial.player, ...s.initial.characters]) {
       if (!a || typeof a.id !== 'string' || typeof a.name !== 'string' || (a.energy!==undefined&&!bounded(a.energy)) || (a.focus!==undefined&&!bounded(a.focus)) || (a.affinity!==undefined&&!affinityValue(a.affinity)) || typeof a.present !== 'boolean') throw new Error('初始状态不合法');
       actorPatch({ mentalPowerLevel:a.mentalPowerLevel,name: a.name, primaryGender: a.primaryGender, secondaryGender: a.secondaryGender,identity:a.identity,ability:a.ability, innerThought: a.innerThought,spiritAnimal:a.spiritAnimal,spiritThought:a.spiritThought, affinity: a.affinity, present: a.present });
@@ -403,14 +465,17 @@ export function parseBackup(text: string): Snapshot {
       if (m.vector && (typeof m.vector.model !== 'string' || !Array.isArray(m.vector.values) || m.vector.values.length > 8192 || m.vector.values.some(n=>typeof n!=='number'||!Number.isFinite(n)))) throw new Error('记忆向量不正确');
       if (m.factVectors !== undefined && (!Array.isArray(m.factVectors) || m.factVectors.length > 400 || m.factVectors.some(v => !v || typeof v.id !== 'string' || !v.id || v.id.length > 300 || typeof v.text !== 'string' || !v.text || v.text.length > 8000 || typeof v.model !== 'string' || !v.model || v.model.length > 200 || !Array.isArray(v.values) || v.values.length > 8192 || v.values.some(n => typeof n !== 'number' || !Number.isFinite(n))))) throw new Error('记忆分段向量不正确');
     }
+    validateForumSession(s);validateTerminalForum(s);
     if (s.forumActivity !== undefined) {
       if (!record(s.forumActivity) || Object.keys(s.forumActivity).length > 10000) throw new Error('论坛互动记录不合法');
       for (const activity of Object.values(s.forumActivity)) {
-        if (!record(activity) || (activity.baseLikes!==undefined&&(!Number.isSafeInteger(activity.baseLikes)||Number(activity.baseLikes)<0||Number(activity.baseLikes)>1e9)) || typeof activity.liked !== 'boolean' || !Array.isArray(activity.replies) || activity.replies.length > 100 || activity.replies.some(r => !record(r) || !shortText(r.id,128,true) || !shortText(r.text,1000,true) || !shortText(r.createdAt,100,true)||(r.kind!==undefined&&r.kind!=='ai')||(r.kind==='ai'&&(!shortText(r.authorName,80,true)||!shortText(r.authorId,128,true)||!shortText(r.replyTo,128,true))))) throw new Error('论坛评论记录不合法');
+        if(record(activity))for(const reply of (Array.isArray(activity.replies)?activity.replies:[])){if(reply.anchor!==undefined)validateForumAnchor(reply.anchor);if(reply.sticker!==undefined)cleanSticker(reply.sticker);if(Object.keys(reply).some(k=>!['id','text','createdAt','authorName','authorId','replyTo','kind','sticker','anchor'].includes(k)))throw Error('论坛评论字段不支持');}
+        if (!record(activity) || (activity.baseLikes!==undefined&&(!Number.isSafeInteger(activity.baseLikes)||Number(activity.baseLikes)<0||Number(activity.baseLikes)>1e9)) || typeof activity.liked !== 'boolean' || !Array.isArray(activity.replies) || activity.replies.length > 100 || activity.replies.some(r => !record(r) || !shortText(r.id,128,true) || !shortText(r.text,1000,!r.sticker) || !shortText(r.createdAt,100,true)||(r.kind!==undefined&&r.kind!=='ai')||(r.kind==='ai'&&(!shortText(r.authorName,80,true)||!shortText(r.authorId,128,true)||!shortText(r.replyTo,128,true))))) throw new Error('论坛评论记录不合法');
       }
     }}catch(error){locateFailure(error,{sessionId:s?.id});}
   }
   for (const p of value.preferences.profiles) if (!p || typeof p.id !== 'string' || typeof p.name !== 'string' || typeof p.providerId !== 'string' || typeof p.model !== 'string' || !Number.isFinite(p.temperature) || p.temperature < 0 || p.temperature > 2 || !Number.isInteger(p.maxTokens) || p.maxTokens < 1 || p.maxTokens > 32000) throw new Error('模型参数不正确');
+  for(const p of value.preferences.profiles)if(p.stream!==undefined&&typeof p.stream!=='boolean')throw new Error('流式输出设置不正确');
   for(const p of value.preferences.profiles)for(const [key,min,max] of [['topP',0,1],['frequencyPenalty',-2,2],['presencePenalty',-2,2]] as const)if(p[key]!==undefined&&(!Number.isFinite(p[key])||p[key]!<min||p[key]!>max))throw new Error('采样参数不正确');
   for(const p of value.preferences.profiles)if(p.apiBaseUrl!==undefined&&!cleanApiUrl(p.apiBaseUrl))throw new Error('接口地址不能包含凭据、查询参数或片段');
   const profileIds=new Set(value.preferences.profiles.map(p=>p.id));

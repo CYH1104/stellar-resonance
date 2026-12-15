@@ -34,7 +34,16 @@ export function reconcileRepairScenes(outcome:Outcome,settings:TheaterSetting[]|
  const enabled=cleanTheaters(settings).filter(s=>s.enabled);
  const complete=enabled.every(s=>s.slot===1?!!outcome.forum?.length:completeTheater(outcome.theaters?.find(t=>t.slot===s.slot),s,state));
  if(!complete)return outcome;
- return {...outcome,stateUpdate:{...outcome.stateUpdate,codes:outcome.stateUpdate.codes.filter(code=>!['STATE_SIDE_SCENE_RETAINED','MODEL_FANFIC_TOO_SHORT','MODEL_FANFIC_UNFINISHED','MODEL_DIARY_TOO_SHORT','MODEL_DIARY_UNFINISHED'].includes(code))}};
+ return {...outcome,stateUpdate:{...outcome.stateUpdate,codes:outcome.stateUpdate.codes.filter(code=>!['STATE_THEATER_TRUNCATED','STATE_SIDE_SCENE_RETAINED','MODEL_FANFIC_TOO_SHORT','MODEL_FANFIC_UNFINISHED','MODEL_DIARY_TOO_SHORT','MODEL_DIARY_UNFINISHED'].includes(code))}};
+}
+export function fillMissingTheaters(prior:Outcome,incoming:Outcome,settings:TheaterSetting[],state:WorldState,slots:number[]):Outcome{
+ const valid=(incoming.theaters||[]).filter(scene=>settings.some(s=>s.enabled&&s.slot!==1&&slots.includes(s.slot)&&completeTheater(scene,s,state)));
+ if(!valid.length)throw Error('未收到完整的小剧场，原回复已保留，可重试。');
+ const theaters=mergeRepairTheaters(prior.theaters,valid,settings,state);
+ const out=reconcileRepairScenes({...prior,theaters},settings,state);
+ if(out.stateUpdate&&settings.filter(s=>s.enabled&&s.slot!==1).every(s=>completeTheater(theaters?.find(t=>t.slot===s.slot),s,state)))
+   return {...out,stateUpdate:{...out.stateUpdate,codes:out.stateUpdate.codes.filter(c=>c!=='STATE_THEATER_TRUNCATED')}};
+ return out;
 }
 /** Check the selected round itself; inherited values do not prove this round was updated. */
 export function needsStateRepair(session:Session,index:number,settings?:TheaterSetting[],stateEnabled=true):boolean {

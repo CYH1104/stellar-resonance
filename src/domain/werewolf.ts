@@ -1,4 +1,5 @@
-import {boardView,boardDeck,castBoardVote,shuffle,extraRoleNames,functionalWolves,advancedGods,supportGods,boardStages,boardChoices,type WolfBoard,type BoardView} from './werewolfBoard.ts';
+import {formatTableBallots,tableSpeechOrder} from './werewolfTable.ts';
+import {boardView,boardDeck,castBoardVote,selectBoardRole,shuffle,extraRoleNames,functionalWolves,advancedGods,supportGods,boardStages,boardChoices,type WolfBoard,type BoardView} from './werewolfBoard.ts';
 import type {TerminalAnchor} from './terminalLedger';
 
 export type WolfVersion=1|2|3|4;
@@ -51,6 +52,7 @@ export interface WolfSeat {id:string;name:string}
 export interface WolfOpinion {id:string;target:string;reason:string}
 export type WolfAction=
  |{type:'board-vote';actor:string;role:WolfRole}
+ |{type:'board-select';role:WolfRole}
  |{type:'dream'|'charm'|'duel';actor:string;target:string}
  |{type:'magic'|'link';actor:string;targets:string[]}
  |{type:'duel-pass';actor:string}
@@ -66,14 +68,14 @@ export type WolfAction=
  |{type:'elect';actor:string;target:string|null}
  |{type:'election-tally'}
  |{type:'badge';actor:string;target:string|null}
- |{type:'direction';actor:string;direction:'left'|'right'}
+ |{type:'direction';actor:string;direction:'left'|'right';layout?:'opening-table'}
  |{type:'explode';actor:string;target:string}
  |{type:'dawn'}
  |{type:'speak';actor:string;text:string}
  |{type:'vote';actor:string;target:string|null}
  |{type:'tally'};
 export interface WolfRecap {version:1;lines:WolfLine[]}
-export interface WerewolfGame {board?:WolfBoard;recap?:WolfRecap;hostId?:string;invitationId?:string;version:WolfVersion;id:string;at:string;storyDate:string;anchor:TerminalAnchor;seats:WolfSeat[];roles:WolfRole[];actions:WolfAction[]}
+export interface WerewolfGame {privateMarks?:Record<string,WolfRole>;board?:WolfBoard;recap?:WolfRecap;hostId?:string;invitationId?:string;version:WolfVersion;id:string;at:string;storyDate:string;anchor:TerminalAnchor;seats:WolfSeat[];roles:WolfRole[];actions:WolfAction[]}
 export interface WolfLine {speaker:string;text:string}
 export interface WolfState {
  special?:WolfSpecial;day:number;phase:'setup'|'night'|'speech'|'lastwords'|'vote'|'shot'|'complete'|'nominate'|'campaign'|'election'|'badge'|'direction';alive:string[];
@@ -97,14 +99,14 @@ export const wolfRole=(g:WerewolfGame,who:string):WolfRole=>g.roles[g.seats.find
 const roles:WolfRole[]=['wolf','wolf','villager','villager','seer','witch'];
 export function createWerewolf(seats:WolfSeat[],anchor:TerminalAnchor,storyDate:string,hosted?:{hostId:string;invitationId:string}):WerewolfGame {
  if(seats.length<WEREWOLF_MIN_PLAYERS||seats.length>WEREWOLF_MAX_PLAYERS||(!seats.some(p=>p.id==='player')&&!hosted?.hostId)||new Set(seats.map(s=>s.id)).size!==seats.length)fail();
- if(seats.length>=12){const g:WerewolfGame={...hosted,version:4,id:crypto.randomUUID(),at:new Date().toISOString(),storyDate:storyDate||'剧情当前时间',anchor:clone(anchor),seats:shuffle(clone(seats)),roles:[],actions:[],board:{version:1,ballots:[]}};validateWerewolf(g);return g;}
+ if(seats.length>=12){const g:WerewolfGame={...hosted,version:4,id:crypto.randomUUID(),at:new Date().toISOString(),storyDate:storyDate||'剧情当前时间',anchor:clone(anchor),seats:shuffle(clone(seats)),roles:[],actions:[],board:{version:2,selections:[]}};validateWerewolf(g);return g;}
  const shuffled=werewolfRoles(seats.length),ordered=clone(seats);
  for(const deck of [shuffled,ordered]){
  for(let i=deck.length-1;i>0;i--){const range=i+1,limit=0x100000000-0x100000000%range;let n;do{n=crypto.getRandomValues(new Uint32Array(1))[0];}while(n>=limit);const j=n%range;[deck[i],deck[j]]=[deck[j],deck[i]];}
  }
  const g:WerewolfGame={...hosted,version:3,id:crypto.randomUUID(),at:new Date().toISOString(),storyDate:storyDate||'剧情当前时间',anchor:clone(anchor),seats:ordered,roles:shuffled,actions:[]};validateWerewolf(g);return g;
 }
-function initial(g:WerewolfGame):WolfState{return {...(g.version===4?{special:{dreamLast:null,charmLast:null,lovers:[],third:[],cupid:null,duelUsed:[],duelPassed:[],exiles:[],deaths:[]}}:{}),day:1,phase:g.version===4&&boardView(g).stage?'setup':'night',alive:g.seats.map(s=>s.id),sheriff:null,electionDone:!wolfSetup(g.seats.length,g.version).sheriff,nominations:{},candidates:[],electionRound:0,revealedIdiot:null,seatOrder:g.seats.map(p=>p.id),log:[{speaker:'host',text:g.version===4?(boardView(g).stage?'开场全员选板子：先选功能狼，再选可变神职。每人一票；平票在并列项中抽签。选完再发身份。':werewolfOpening(g.seats.length,4,boardView(g).selected)+wolfSpecialRules):g.version===3?werewolfOpening(g.seats.length,3):g.version===1?'六人局开始。身份已私下发放，天黑请闭眼。':`${g.seats.length}人局开始。${werewolfLineup(g.seats.length,g.version)}。身份已私下发放，天黑请闭眼。`}],night:{},inspections:{},guardLastTarget:null,shots:[],deathWords:[],antidote:true,poison:true,order:[],index:0,votes:{},pk:[],afterWords:'speech'};}
+function initial(g:WerewolfGame):WolfState{return {...(g.version===4?{special:{dreamLast:null,charmLast:null,lovers:[],third:[],cupid:null,duelUsed:[],duelPassed:[],exiles:[],deaths:[]}}:{}),day:1,phase:g.version===4&&boardView(g).stage?'setup':'night',alive:g.seats.map(s=>s.id),sheriff:null,electionDone:!wolfSetup(g.seats.length,g.version).sheriff,nominations:{},candidates:[],electionRound:0,revealedIdiot:null,seatOrder:g.seats.map(p=>p.id),log:[{speaker:'host',text:g.version===4?(boardView(g).stage?'开场选择身份板：请依次选定功能狼和可变神职，选完后随机发放身份。':werewolfOpening(g.seats.length,4,boardView(g).selected)+wolfSpecialRules):g.version===3?werewolfOpening(g.seats.length,3):g.version===1?'六人局开始。身份已私下发放，天黑请闭眼。':`${g.seats.length}人局开始。${werewolfLineup(g.seats.length,g.version)}。身份已私下发放，天黑请闭眼。`}],night:{},inspections:{},guardLastTarget:null,shots:[],deathWords:[],antidote:true,poison:true,order:[],index:0,votes:{},pk:[],afterWords:'speech'};}
 function name(g:WerewolfGame,who:string){return g.seats.find(s=>s.id===who)?.name||who;}
 const say=(s:WolfState,text:string)=>{for(let i=0;i<text.length;i+=1800)s.log.push({speaker:'host',text:text.slice(i,i+1800)});};
 function night(s:WolfState){if(s.special)delete s.special.duelNight;s.phase='night';s.day++;s.night={};s.pk=[];s.votes={};s.order=[];s.index=0;say(s,`第${s.day}夜，天黑请闭眼。`);}
@@ -173,7 +175,7 @@ function apply(g:WerewolfGame,s:WolfState,a:WolfAction){
    if(s.candidates.length<=1){s.sheriff=s.candidates[0]||null;s.electionDone=true;say(s,s.sheriff?name(g,s.sheriff)+'当选警长。':'本局无警长。');speech(s);return;}
   }else{
    if(s.order.some(w=>!Object.hasOwn(s.votes,w)))fail();
-   say(s,'警长票型：'+(s.order.map(w=>name(g,w)+' → '+(s.votes[w]?name(g,s.votes[w]!):'弃票')).join('；')||'无警下选民'));
+   say(s,'警长票型：\n'+formatTableBallots(g.seats,s.order.map(w=>[w,s.votes[w]])));
    const counts=new Map<string,number>();for(const t of Object.values(s.votes))if(t)counts.set(t,(counts.get(t)||0)+1);
    const high=Math.max(0,...counts.values()),tied=[...counts].filter(([,n])=>n===high).map(([w])=>w);
    if(tied.length===1||!tied.length||s.electionRound){s.sheriff=tied.length===1?tied[0]:null;s.electionDone=true;say(s,s.sheriff?name(g,s.sheriff)+'当选警长。':'本局无警长。');speech(s);return;}
@@ -184,9 +186,9 @@ function apply(g:WerewolfGame,s:WolfState,a:WolfAction){
   keys(a,['type','actor','target']);if(g.version<3||s.phase!=='badge'||a.actor!==s.sheriff||alive(a.actor)||a.target!==null&&(!alive(a.target)||a.target===s.revealedIdiot))fail();
   s.sheriff=a.target;say(s,a.target?name(g,a.actor)+'将警徽交给'+name(g,a.target)+'。':name(g,a.actor)+'撕毁警徽。');resolveDeaths(g,s);
  }else if(a.type==='direction'){
-  keys(a,['type','actor','direction']);if(g.version<3||s.phase!=='direction'||a.actor!==s.sheriff||!alive(a.actor)||!['left','right'].includes(a.direction))fail();
+  keys(a,['type','actor','direction'],['layout']);if((a.layout!==undefined&&a.layout!=='opening-table')||g.version<3||s.phase!=='direction'||a.actor!==s.sheriff||!alive(a.actor)||!['left','right'].includes(a.direction))fail();
   const at=s.seatOrder.indexOf(a.actor),step=a.direction==='left'?1:-1;
-  s.order=Array.from({length:s.seatOrder.length},(_,i)=>s.seatOrder[(at+step*(i+1)+s.seatOrder.length*2)%s.seatOrder.length]).filter(alive);
+  s.order=a.layout==='opening-table'?tableSpeechOrder(g.seats,a.actor,a.direction,s.alive):Array.from({length:s.seatOrder.length},(_,i)=>s.seatOrder[(at+step*(i+1)+s.seatOrder.length*2)%s.seatOrder.length]).filter(alive);
   s.phase='speech';s.index=0;say(s,name(g,a.actor)+'选择从警'+(a.direction==='left'?'左':'右')+'开始发言，警长最后归票。');
  }else if(a.type==='explode'){
   keys(a,['type','actor','target']);if(g.version<3||!['speech','campaign'].includes(s.phase)||!has('whiteWolfKing',a.actor)||!alive(a.target)||a.target===a.actor)fail();
@@ -238,7 +240,7 @@ function apply(g:WerewolfGame,s:WolfState,a:WolfAction){
   keys(a,['type','actor','target']);if(s.phase!=='vote'||!s.order.includes(a.actor)||Object.hasOwn(s.votes,a.actor)||a.target!==null&&!wolfVoteTargets(s,a.actor).includes(a.target))fail();s.votes[a.actor]=a.target;
  }else if(a.type==='tally'){
   keys(a,['type']);if(s.phase!=='vote'||s.order.some(w=>!Object.hasOwn(s.votes,w)))fail();
-  say(s,'投票结果：'+(s.order.map(w=>name(g,w)+' → '+(s.votes[w]?name(g,s.votes[w]!):'弃票')).join('；')||'无可投票玩家'));
+  say(s,'投票结果：\n'+formatTableBallots(g.seats,s.order.map(w=>[w,s.votes[w]]),{sheriff:s.sheriff}));
   const counts=new Map<string,number>();for(const [actor,t] of Object.entries(s.votes))if(t)counts.set(t,(counts.get(t)||0)+(s.sheriff===actor?1.5:1));
   const top=Math.max(0,...counts.values()),tied=[...counts].filter(([,v])=>v===top).map(([k])=>k);
   if(tied.length===1){const out=tied[0];if(g.version>=3&&wolfRole(g,out)==='idiot'&&s.revealedIdiot!==out){s.revealedIdiot=out;if(s.sheriff===out){s.sheriff=null;say(s,'白痴翻牌，警徽失效。');}say(s,name(g,out)+'翻开白痴身份，免于本次放逐；之后不能投票或被放逐。');night(s);return;}if(g.version!==1){say(s,name(g,out)+'被投票出局。');s.afterWords='night';if(s.special)s.special.exiles.push({day:s.day,target:out,result:isWolf(wolfRole(g,out))?'wolf':'good'});death(g,s,out,false,true,'vote');resolveDeaths(g,s);return;}s.alive=s.alive.filter(w=>w!==out);say(s,name(g,out)+'被投票出局。');s.winner=winner(g,s);s.afterWords=s.winner?'complete':'night';s.phase='lastwords';s.order=[out];s.index=0;}
@@ -247,13 +249,24 @@ function apply(g:WerewolfGame,s:WolfState,a:WolfAction){
  }else fail();
 }
 export function replayWerewolf(g:WerewolfGame):WolfState {const s=initial(g);if(g.version===4)s.log=[...boardView(g).log.flatMap(text=>Array.from({length:Math.ceil(text.length/1800)},(_,i)=>({speaker:'host',text:text.slice(i*1800,(i+1)*1800)}))),...s.log];for(const a of g.actions)apply(g,s,a);return s;}
-export function actWerewolf(g:WerewolfGame,actions:WolfAction[]):WerewolfGame {if(g.version===4&&boardView(g).stage){let next=g;for(const a of actions){keys(a,['type','actor','role']);if(a.type!=='board-vote')fail();next=castBoardVote(next,a.actor,a.role);}validateWerewolf(next);return next;}const next=clone(g),s=replayWerewolf(next);for(const a of actions){apply(next,s,a);next.actions.push(clone(a));}return next;}
+export function actWerewolf(g:WerewolfGame,actions:WolfAction[]):WerewolfGame {if(g.version===4&&boardView(g).stage){
+ let next=g;
+ for(const action of actions){
+  if(action.type==='board-select'){
+   keys(action,['type','role']);next=selectBoardRole(next,action.role);
+  }else if(action.type==='board-vote'){
+   keys(action,['type','actor','role']);next=castBoardVote(next,action.actor,action.role);
+  }else fail();
+ }
+ validateWerewolf(next);return next;
+ }const next=clone(g),s=replayWerewolf(next);for(const input of actions){const a=input.type==='direction'?{...input,layout:'opening-table' as const}:input;apply(next,s,a);next.actions.push(clone(a));}return next;}
 export function validateWerewolf(g:WerewolfGame){
- keys(g,['version','id','at','storyDate','anchor','seats','roles','actions'],['hostId','invitationId','recap',...(g.version===4?['board']:[])]);
+ keys(g,['version','id','at','storyDate','anchor','seats','roles','actions'],['hostId','invitationId','recap','privateMarks',...(g.version===4?['board']:[])]);
  if(![1,2,3,4].includes(g.version)||!id(g.id)||!str(g.at,60)||!Number.isFinite(Date.parse(g.at))||!str(g.storyDate,200)||!Array.isArray(g.seats)||(g.version===1?g.seats.length!==6:g.seats.length<WEREWOLF_MIN_PLAYERS)||!Array.isArray(g.roles)||[...g.roles].sort().join()!==[...(g.version===4?(boardView(g).stage?[]:boardDeck(g.seats.length,boardView(g).selected)):werewolfRoles(g.seats.length,g.version))].sort().join()||!Array.isArray(g.actions)||g.actions.length>20000)fail();
  if(g.version===4&&(g.seats.length<12||g.seats.length>16||boardView(g).stage&&g.actions.length))fail();
  keys(g.anchor,['key','turnId','variantId','path']);if(!str(g.anchor.key,200)||typeof g.anchor.turnId!=='string'||typeof g.anchor.variantId!=='string'||!Array.isArray(g.anchor.path)||g.anchor.path.some(p=>!str(p,200)))fail();
  for(const p of g.seats){keys(p,['id','name']);if(!id(p.id)||!str(p.name,100))fail();}
+ if(g.privateMarks!==undefined&&(!obj(g.privateMarks)||Object.entries(g.privateMarks).some(([id,role])=>!g.seats.some(p=>p.id===id)||typeof role!=='string'||!Object.hasOwn(wolfRoleNames,role))))fail();
  if(g.hostId!==undefined&&(!id(g.hostId)||g.hostId==='player'||!g.seats.some(p=>p.id===g.hostId)||!id(g.invitationId))||g.invitationId!==undefined&&g.hostId===undefined)fail();
  if((!g.seats.some(p=>p.id==='player')&&!g.hostId)||new Set(g.seats.map(p=>p.id)).size!==g.seats.length)fail();for(const a of g.actions)if(!obj(a))fail();const s=replayWerewolf(g);if(g.recap!==undefined){keys(g.recap,['version','lines']);if(g.recap.version!==1||s.phase!=='complete')fail();validateRecapLines(g.recap.lines,g.seats.map(p=>p.id));}
 }
@@ -507,7 +520,7 @@ function applySpecial(g:WerewolfGame,s:WolfState,a:WolfAction){
   return true;
  }
  if(s.phase==='night'&&nightPrelude(g,s))fail();
- if(a.type==='board-vote')fail();return false;
+ if(a.type==='board-vote'||a.type==='board-select')fail();return false;
 }
 function specialRecapContext(g:WerewolfGame,who:string):WolfRecapContext{
  const s=initial(g),personalLog:string[]=[];for(const a of g.actions){const day=s.day,alive=s.alive.includes(who),actor='actor' in a&&a.actor===who;let text='';

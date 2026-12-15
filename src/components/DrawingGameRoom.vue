@@ -37,7 +37,8 @@ watch(key,()=>{if(pen.value)keepDrawingDraft(strokeKey,[...strokeBase,pen.value]
 watch(()=>u.round?.guesses.length,async()=>{await nextTick();if(feed.value)feed.value.scrollTop=feed.value.scrollHeight;});
 function open(id:string){if(pen.value||dirty.value){localError.value='这幅画还有未保存的笔画，请先重试保存。';return;}u.cancel();waiting.value=false;u.gameId=id;u.draft='';u.error='';}
 function back(){if(pen.value||dirty.value){localError.value='这幅画还没保存成功，请先重试保存。';return true;}u.cancel();if(waiting.value){waiting.value=false;return true;}if(u.gameId){u.gameId='';return true;}return false;}
-defineExpose({open,handleBack:back});
+function openWaiting(id:string){if(pen.value||dirty.value){localError.value='这幅画还有未保存的笔画，请先重试保存。';return;}u.cancel();u.gameId='';waitingId.value=id;waiting.value=true;}
+defineExpose({open,openWaiting,handleBack:back});
 function point(e:PointerEvent):DrawingPoint{const b=canvas.value!.getBoundingClientRect();return [Math.round(Math.max(0,Math.min(1000,(e.clientX-b.left)/b.width*1000))),Math.round(Math.max(0,Math.min(750,(e.clientY-b.top)/b.height*750)))];}
 function down(e:PointerEvent){if(!editable.value||pointer.value!==undefined||e.button!==0)return;e.preventDefault();clearAnimation();pointer.value=e.pointerId;strokeKey=key.value;strokeBase=[...strokes.value];pen.value={color:eraser.value?'#ffffff':color.value,width:eraser.value?24:width.value,points:[point(e)]};canvas.value?.setPointerCapture(e.pointerId);paintCanvas();}
 function move(e:PointerEvent){if(pointer.value!==e.pointerId||!pen.value)return;e.preventDefault();const p=point(e),points=pen.value.points,last=points.at(-1)!;if(Math.hypot(p[0]-last[0],p[1]-last[1])<2)return;if(points.length>=160)pen.value.points=points.filter((_,i)=>i%2===0||i===points.length-1);pen.value.points.push(p);paintCanvas();}

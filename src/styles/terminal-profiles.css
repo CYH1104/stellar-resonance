@@ -1,0 +1,47 @@
+#academy-workspace .pt .pt-public-profile{text-align:center;padding:22px 0 24px}
+#academy-workspace .pt .pt-public-avatar{position:relative;display:flex;width:92px;height:92px;border-radius:50%;margin:0 auto 15px;overflow:hidden;padding:0!important;border:1px solid #91b5cc88!important;background:#173145!important;box-shadow:0 0 0 5px #83a9bd12!important}
+#academy-workspace .pt .pt-public-avatar svg{width:36px;height:36px}
+#academy-workspace .pt .pt-public-avatar img{width:100%;height:100%;object-fit:cover}
+#academy-workspace .pt .pt-avatar-pencil{position:absolute;right:1px;bottom:1px;background:#33546d;border:1px solid #8db2c9;border-radius:50%;width:23px;height:23px;font-size:14px}
+#academy-workspace .pt .pt-public-profile h2{margin:7px 0 3px;letter-spacing:1px}
+#academy-workspace .pt .pt-profile-nickname{color:#a2cde3;font-size:12px}
+#academy-workspace .pt .pt-profile-bio{color:#c7d7e1;font-size:13px;margin:12px 0}
+#academy-workspace .pt .pt-profile-code{display:inline-block;padding:4px 12px;border:1px solid #8eaec033;border-radius:20px;font-size:11px;color:#9db9cc;background:#0c21377a}
+#academy-workspace .pt .pt-profile-message{display:block;max-width:180px;margin:12px auto 0}
+#academy-workspace .pt .pt-profile-feed-heading{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #71889e55;margin:0 0 13px;padding-bottom:9px}
+#academy-workspace .pt .pt-profile-feed-heading h3{margin:0}
+#academy-workspace .pt .pt-profile-page .forum-panel{padding:0;background:transparent;border:0;box-shadow:none;color:inherit}
+#academy-workspace .pt .pt-profile-page .rail-heading{padding:10px 0;border-bottom:1px solid #5e798e77;margin:0 0 13px}
+#academy-workspace .pt .pt-profile-page .rail-heading .eyebrow{display:none}
+#academy-workspace .pt .pt-profile-page .rail-heading h2{font-family:inherit;font-size:15px;margin:0;font-weight:600}
+#academy-workspace .pt .pt-profile-page .forum-post{border:1px solid #56738a77;background:linear-gradient(130deg,#193044c9,#081829d9);border-radius:12px;padding:14px;margin:12px 0}
+#academy-workspace .pt .pt-profile-page .forum-author{color:#d8e9f2}
+#academy-workspace .pt .pt-profile-page .forum-body{font-size:13px;line-height:1.9;color:#dce6ee}
+#academy-workspace .pt .pt-profile-page .forum-actions button{min-height:28px;padding:3px 5px!important;border:0!important;background:transparent!important;font-size:11px!important;color:#9ebed1!important}
+#academy-workspace .pt .pt-profile-page .forum-actions{display:flex;flex-wrap:wrap;gap:7px;border-top:1px solid #7897ad33;padding-top:8px}
+#academy-workspace .pt .pt-profile-page .forum-comments{color:inherit;background:#11273a;border:1px solid #617e9355}
+#academy-workspace .pt .pt-friend-tabs{display:flex;gap:8px;margin:14px 0}
+#academy-workspace .pt .pt-friend-tabs button{border:0!important;background:transparent!important;border-radius:0!important;padding:5px 8px!important;font-size:12px!important}
+#academy-workspace .pt .pt-friend-tabs button[aria-pressed=true]{border-bottom:2px solid #9fd8eb!important;color:#c6eeff!important}
+#academy-workspace .pt .pt-friend-tabs button:last-child{margin-left:auto}
+#academy-workspace .pt .pt-friend-group{border-bottom:1px solid #6f899f44}
+#academy-workspace .pt .pt-friend-group summary{padding:13px 4px}
+#academy-workspace .pt .pt-friend-group summary span{float:right}
+#academy-workspace .pt .pt-group-heading{display:flex;justify-content:space-between;width:100%;border:0!important;border-radius:0!important;background:transparent!important;padding:13px 2px!important}
+#academy-workspace .pt .pt-contact-row{display:flex;align-items:center;border-top:1px solid #5b758533}
+#academy-workspace .pt .pt-contact-row .pt-row{flex:1;min-width:0;border:0!important;background:transparent!important;margin:0;padding:12px 0!important}
+#academy-workspace .pt .pt-contact-row .pt-row>div{min-width:0;flex:1;text-align:left}
+#academy-workspace .pt .pt-contact-row .pt-row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+#academy-workspace .pt .pt-contact-menu{border:0!important;background:transparent!important;padding:7px!important;flex-shrink:0}
+#academy-workspace .pt .pt-group-edit{display:flex;gap:3px;flex-wrap:wrap;align-items:center;padding:9px 0;border-bottom:1px solid #657c8e33}
+#academy-workspace .pt .pt-group-edit strong{flex:1;min-width:70px;font-size:12px}
+#academy-workspace .pt .pt-group-edit button{padding:3px 7px!important;min-height:30px;font-size:11px!important}
+#academy-workspace .pt .pt-account-settings h3{margin:16px 0 10px}
+#academy-workspace .pt .pt-account-settings>.pt-card{padding:12px 14px}
+#academy-workspace .pt .pt-setting-avatar,#academy-workspace .pt .pt-setting-row{display:flex;align-items:center;gap:12px;width:100%;border:0!important;background:transparent!important;padding:5px 0 12px!important;text-align:left}
+#academy-workspace .pt .pt-setting-avatar>span:first-child,#academy-workspace .pt .pt-setting-row>span:first-child{flex:1}
+#academy-workspace .pt .pt-setting-row small{display:block}
+#academy-workspace .pt .pt-section-head{display:flex;justify-content:space-between;align-items:center}
+#academy-workspace .pt .pt-question{padding:0!important;min-height:24px;width:24px;border-radius:50%!important;font-size:12px!important}
+#academy-workspace .pt .pt-settings-help{border-top:1px solid #6c8ca344;margin-top:12px;padding-top:8px;font-size:12px;color:#adc9da}
+#academy-workspace .pt .pt-account-settings .pt-primary{width:100%;margin:5px 0}

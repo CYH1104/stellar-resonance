@@ -91,9 +91,9 @@ export function compatibleState(raw,card,state,options){
   if(Array.isArray(raw.forum)){
     out.forum=[];const ids=new Set();if(raw.forum.length>3)warn('STATE_FORUM_LIMIT_APPLIED');
     for(const [index,p]of raw.forum.slice(0,3).entries()){
-      if(!object(p))continue;const id=typeof p.id==='string'&&p.id.trim()?p.id:'post-'+index;if(ids.has(id))continue;
+      if(!object(p))continue;if(p.sticker!==undefined){warn('STATE_FORUM_UNTRUSTED_MEDIA_SKIPPED');continue;}const id=typeof p.id==='string'&&p.id.trim()?p.id:'post-'+index;if(ids.has(id))continue;
       const content=p.content??p.text??p.body??p['内容'];
-      const post={id,authorName:p.authorName??p.author??p.name??p['发布主体']??'匿名',content:typeof content==='string'?displayText(content):content};
+      const post={id,...(p.authorId!==undefined?{authorId:p.authorId}:{}),authorName:p.authorName??p.author??p.name??p['发布主体']??'匿名',content:typeof content==='string'?displayText(content):content};
       for(const [key,value,max]of [['type',p.type??p.postType??p['类型'],40],['time',p.time??p.timeLabel??p['时间'],80]]){
         if(value===undefined)continue;
         if(typeof value==='string'&&value.length<=max)post[key]=value.trim();else warn('STATE_FORUM_METADATA_SKIPPED');
@@ -105,8 +105,8 @@ export function compatibleState(raw,card,state,options){
       for(const [i,value]of (Array.isArray(comments)?comments:[]).slice(0,3).entries()){
         const match=typeof value==='string'?value.match(/^([^:：\n]{1,80})[:：]([\s\S]+)$/):undefined;
         const c=typeof value==='string'?{authorName:match?.[1]?.trim()||'匿名',content:match?.[2]?.trim()||value}:value;
-        if(!object(c))continue;const content=c.content??c.text??c['内容'];
-        const comment={id:typeof c.id==='string'?c.id:'comment-'+i,authorName:c.authorName??c.author??c.name??c['用户']??'匿名',content:typeof content==='string'?displayText(content):content};
+        if(!object(c))continue;if(c.sticker!==undefined){warn('STATE_FORUM_UNTRUSTED_MEDIA_SKIPPED');continue;}const content=c.content??c.text??c['内容'];
+        const comment={id:typeof c.id==='string'?c.id:'comment-'+i,...(c.authorId!==undefined?{authorId:c.authorId}:{}),authorName:c.authorName??c.author??c.name??c['用户']??'匿名',content:typeof content==='string'?displayText(content):content};
         try{validateOutcome({event:out.event,forum:[{...post,comments:[...post.comments,comment]}]},state);post.comments.push(comment);}catch{warn('STATE_FORUM_COMMENT_SKIPPED');}
       }
       out.forum.push(post);

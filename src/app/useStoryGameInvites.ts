@@ -1,3 +1,5 @@
+import {effectiveWorldbooks} from '../domain/sessionSettings';
+import {terminalRequest} from './terminalRequest';
 import {computed,ref,watch,onScopeDispose} from 'vue';
 import {HttpGateway} from '../gateway/http';
 import {taskApi} from '../domain/apis';
@@ -8,6 +10,7 @@ import type {ViewModel} from './useWorkspace';
 import {emptyTerminal,terminalId,validateTerminal,type PersonalTerminal} from '../domain/personalTerminal';
 import {visibleStoryGameInvites,storyGameNames,storyGameSeats,type StoryGameInvite} from '../domain/storyGameInvites';
 import {createHostedPartyRoom} from '../domain/partyGames';
+import {createUndercoverGame} from '../domain/undercover';
 import {createDrawingGame} from '../domain/drawingGame';
 import {createWerewolf} from '../domain/werewolf';
 import {terminalStoryClock} from '../domain/storyScene';
@@ -49,7 +52,7 @@ export function useStoryGameInvites(w:ViewModel,options:{automatic?:boolean}={})
   const r=i.recruitment!,state={characters:actors.value.map(a=>({id:a.id,name:a.name,identity:(a.identity||'').slice(0,300),...(a.id===actorId?{relationship:(a.relationship||'').slice(0,3000)}:{})}))};
   // Each guest receives only their own known facts, not the host's friend estimates or other guests' replies.
   const input=host?(r.source==='story'?('你在正文中主动提出游戏邀约：'+i.quote+'。现在按你自己的意愿联系熟悉的人；'+r.input).slice(0,500):r.input):name(i.hostId)+'邀请你玩'+storyGameNames[i.kind]+'，你愿意参加吗？';
-  const answer=await new HttpGateway().terminal({task:host?'game-friends-host':'game-friends-guest',sessionId:w.active!.id,actorIds:[actorId],input,persona:{name:w.active!.persona.name},context:{state,recruitment:{kind:i.kind,mode:r.mode,hostId:i.hostId},memories:terminalMemoryInjection(w.active!,[actorId],[]).map(m=>m.slice(0,3000))}},p,w.credentials[p.id]||'',AbortSignal.any([signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]));
+  const answer=await terminalRequest(new HttpGateway(),{task:host?'game-friends-host':'game-friends-guest',sessionId:w.active!.id,actorIds:[actorId],input,persona:{name:w.active!.persona.name},context:{state,recruitment:{kind:i.kind,mode:r.mode,hostId:i.hostId},memories:terminalMemoryInjection(w.active!,[actorId],[]).map(m=>m.slice(0,3000))}},p,w.credentials[p.id]||'',AbortSignal.any([signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]),{books:effectiveWorldbooks(w.preferences.worldbooks||[],w.active||{worldbookIds:w.preferences.defaultWorldbookIds}),narratorName:w.localService?.narratorName,session:w.active!},w.formatErrors);
   check();return answer;
  }
  async function recruit(id:string,save:(mutate:(t:PersonalTerminal)=>void)=>Promise<void>,check:()=>void,signal:AbortSignal){
@@ -78,7 +81,7 @@ export function useStoryGameInvites(w:ViewModel,options:{automatic?:boolean}={})
    if(mode!=='declined'){
     const seats=storyGameSeats(i,mode),anchor=terminalAnchor(session);
     if(seats.some(id=>id!=='player'&&!actors.value.some(a=>a.id===id)))throw Error('邀请中的角色已不在当前存档。');
-    if(i.kind==='drawing'){const games=next.drawingGames||=[];if(games.length>=100)throw Error('你画我猜记录已满。');const g=createDrawingGame(seats.map(id=>({id,name:name(id)})),anchor);g.invitationId=i.id;games.push(g);i.targetId=g.id;}else if(i.kind==='werewolf'){
+    if(i.kind==='undercover'){const games=next.undercoverGames||=[];if(games.length>=100)throw Error('谁是卧底记录已满。');const g=createUndercoverGame(seats.map(id=>({id,name:name(id)})),anchor);g.invitationId=i.id;games.push(g);i.targetId=g.id;}else if(i.kind==='drawing'){const games=next.drawingGames||=[];if(games.length>=100)throw Error('你画我猜记录已满。');const g=createDrawingGame(seats.map(id=>({id,name:name(id)})),anchor);g.invitationId=i.id;games.push(g);i.targetId=g.id;}else if(i.kind==='werewolf'){
      const games=next.werewolfGames||=[];if(games.length>=1000)throw Error('对局记录已满，请先备份。');
      const clock=terminalStoryClock(w.state,session.opening),g=createWerewolf(seats.map(id=>({id,name:name(id)})),anchor,[clock.label,clock.time].join(' '),{hostId:i.hostId,invitationId:i.id});games.push(g);i.targetId=g.id;
     }else{

@@ -36,6 +36,7 @@ const explanations:Record<string,string>={
   STATE_PLAYER_THOUGHT_STALE:'玩家精神体 OS 重复上一轮，已保留旧值，可定向补全',
   STATE_PLAYER_THOUGHT_RETAINED:'玩家精神体 OS 缺失，保留原值',
   STATE_AUX_RETAINED:'独立状态接口未完成，主正文已保留',
+  STATE_THEATER_TRUNCATED:'小剧场输出截断，正文和状态已保留',
   STATE_SIDE_SCENE_RETAINED:'本轮部分小剧场缺失或未通过完成校验',
   STATE_THEATER_SKIPPED:'小剧场结构不合法，未替换已有内容',
   MODEL_FANFIC_TOO_SHORT:'同人文正文不足 800 字',

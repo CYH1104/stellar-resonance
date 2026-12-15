@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import {ref,onMounted,onBeforeUnmount,nextTick,defineAsyncComponent} from 'vue';
+import {ref,onMounted,onBeforeUnmount,nextTick,defineAsyncComponent,watch} from 'vue';
 import {provideTheaterRegex} from '../app/theaterRegex';
 import type {ViewModel} from '../app/useWorkspace';
 const PersonalTerminal=defineAsyncComponent(()=>import('./PersonalTerminal.vue'));
 import TerminalIcon from './TerminalIcon.vue';
+import {terminalNavigation} from '../app/terminalNavigation';
+import {isPreview} from '../app/previewMode';
 import {useFloatingDrag} from '../app/useFloatingDrag';
 const props=withDefaults(defineProps<{w:ViewModel;visible?:boolean}>(),{visible:true});
 provideTheaterRegex(()=>props.w);
@@ -12,11 +14,12 @@ const mounted=ref(false),open=ref(false),launcher=ref<HTMLButtonElement>(),dialo
 const windowDrag=useFloatingDrag(dialog),launcherDrag=useFloatingDrag(launcher);
 let prior:Element|null=null;
 async function expand(){mounted.value=true;prior=document.activeElement;open.value=true;await nextTick();dialog.value?.querySelector<HTMLButtonElement>('button')?.focus();}
-function minimize(){landscape.value=false;open.value=false;if(prior instanceof HTMLElement)prior.focus();else launcher.value?.focus();}
+watch(()=>terminalNavigation.value,value=>{if(value&&value.sessionId===props.w.active?.id)void expand();},{immediate:true});
+function minimize(){landscape.value=false;open.value=false;if(terminalNavigation.value?.sessionId===props.w.active?.id)terminalNavigation.value=undefined;if(prior instanceof HTMLElement)prior.focus();else launcher.value?.focus();}
 function key(e:KeyboardEvent){if(!open.value||props.visible===false)return;if(e.key==='Escape'){e.preventDefault();minimize();}if(e.key==='Tab'){const nodes=Array.from(dialog.value?.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),summary,[tabindex="0"]')||[]).filter(el=>el.getClientRects().length);const first=nodes[0],last=nodes.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}}
 onMounted(()=>document.addEventListener('keydown',key));onBeforeUnmount(()=>document.removeEventListener('keydown',key));
 </script>
-<template><div v-show="visible!==false" class="personal-terminal-host">
+<template><div v-show="visible!==false" class="personal-terminal-host" :class="{'terminal-preview':isPreview()}">
 <button data-preview-nav ref="launcher" v-show="!open" type="button" class="terminal-launcher" :style="launcherDrag.style.value" aria-label="打开个人终端" title="点击打开；拖动调整位置" @pointerdown="launcherDrag.down" @pointermove="launcherDrag.move" @pointerup="launcherDrag.end" @pointercancel="launcherDrag.end" @lostpointercapture="launcherDrag.end" @click.capture="launcherDrag.click" @click="expand"><TerminalIcon name="star"/><span>终端</span></button>
 <div v-show="open" class="terminal-overlay"><div ref="dialog" role="dialog" aria-label="个人终端" class="terminal-device" :class="{'terminal-device-landscape':landscape&&open&&visible!==false}" :style="windowDrag.style.value"><PersonalTerminal v-if="mounted" :w="w" :active="open&&visible!==false" @close="minimize" @landscape="landscape=$event" @drag-start="!landscape&&windowDrag.down($event)" @drag-move="!landscape&&windowDrag.move($event)" @drag-end="windowDrag.end"/></div></div>
 </div></template>
@@ -34,4 +37,5 @@ onMounted(()=>document.addEventListener('keydown',key));onBeforeUnmount(()=>docu
 #academy-workspace .terminal-device-landscape :deep(.landlord-table){padding:4px;gap:3px}
 #academy-workspace .terminal-device-landscape :deep(.landlord-chat){margin:1px 6px;font-size:10px;line-height:14px}
 }
+.terminal-preview .terminal-overlay{padding-bottom:96px}.terminal-preview .terminal-device{height:min(820px,calc(100dvh - 112px))}.terminal-preview .terminal-launcher{bottom:110px}
 </style>

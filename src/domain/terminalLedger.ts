@@ -81,6 +81,16 @@ function pathDigest(s:Session,before=s.turns.length){
  return digests[count];
 }
 export function terminalAnchor(s:Session,before=s.turns.length):TerminalAnchor {let index=before-1;while(index>=0&&s.turns[index].variants[s.turns[index].selected]?.status!=='complete')index--;const t=s.turns[index],v=t?.variants[t.selected],path=[pathDigest(s,index+1)];return {key:t?t.id+':'+v.id+':'+hash(path.join('|')):'opening:'+hash(s.opening),turnId:t?.id||'',variantId:v?.id||'',path};}
+/** Fresh branch snapshot for one list query; never retain across edits. */
+export function terminalAnchorQuery(s:Session,before=s.turns.length){
+ const turns=s.turns.slice(0,before),indices=new Map(turns.map((t,i)=>[t.id,i])),memo=branchMemo(s,before),opening='opening:'+hash(s.opening);
+ return {round:(id:string)=>(indices.get(id)??-1)+1,active:(a:TerminalAnchor)=>{
+  if(!a.turnId)return a.key===opening;
+  const index=indices.get(a.turnId);if(index===undefined)return false;
+  const t=turns[index],v=t.variants[t.selected];
+  return v?.status==='complete'&&v.id===a.variantId&&a.path.length===1&&a.path[0]===memo.digests[index+1];
+ }};
+}
 export function terminalAnchorActive(s:Session,a:TerminalAnchor,before=s.turns.length){if(!a.turnId)return a.key==='opening:'+hash(s.opening);const index=s.turns.slice(0,before).findIndex(t=>t.id===a.turnId);if(index<0)return false;const t=s.turns[index],v=t.variants[t.selected];return v?.status==='complete'&&v.id===a.variantId&&a.path.length===1&&a.path[0]===pathDigest(s,index+1);}
 /** The origin of a round is the turn that triggered it plus a hash of the input it answered. */
 export function terminalOrigin(s:Session,index:number):TerminalOrigin|undefined{

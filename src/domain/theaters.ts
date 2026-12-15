@@ -8,13 +8,14 @@ export function defaultTheaters():TheaterSetting[]{return [{slot:1,kind:'forum',
 export function cleanTheaters(value:unknown):TheaterSetting[]{
   if(value===undefined)return defaultTheaters();
   if(!Array.isArray(value)||value.length<2)throw new Error('小剧场设置须包含论坛和群聊');
-  const legacy=value.length===4&&value.every((p:any,i:number)=>p?.slot===i+1),slots=new Set<number>();const cleaned=value.map((p:any)=>{
+  const legacy=value[0]?.layoutVersion===undefined&&value.length===4&&value.every((p:any,i:number)=>p?.slot===i+1),slots=new Set<number>();const cleaned=value.map((p:any)=>{
     if(!p||!Number.isInteger(p.slot)||p.slot<1||p.slot>(legacy?4:MAX_THEATER_SLOT)||slots.has(p.slot)||typeof p.enabled!=='boolean'||!['forum','group','fanfic','custom'].includes(p.kind)||typeof p.title!=='string'||!p.title.trim()||p.title.length>80||typeof p.instruction!=='string'||p.instruction.length>4000||(p.charId!==undefined&&(typeof p.charId!=='string'||p.charId.length>128)))throw new Error('小剧场设置格式不正确');
+    if(p.layoutVersion!==undefined&&(p.slot!==1||p.layoutVersion!==2))throw Error('不支持的小剧场布局版本');
     if(p.templateId!==undefined&&!theaterTemplates.some(t=>t.id===p.templateId))throw new Error('小剧场模板不正确');
     if(p.regexIds!==undefined&&(!Array.isArray(p.regexIds)||p.regexIds.length>500||p.regexIds.some((id:unknown)=>typeof id!=='string'||id.length>200)))throw Error('小剧场正则绑定不正确');
     const diary=isSpiritDiary(p);
     slots.add(p.slot);if(p.slot===1&&p.kind!=='forum'||p.slot===2&&p.kind!=='group'||p.slot>=3&&!['group','fanfic','custom'].includes(p.kind))throw new Error('论坛和群聊的位置不可改为其他类型');
-    return {...(p.regexIds?{regexIds:[...new Set<string>(p.regexIds)]}:{}),slot:p.slot,kind:p.kind,enabled:p.enabled,title:p.title.trim(),instruction:p.kind==='forum'&&p.instruction===legacyForumInstruction?forumInstruction:diary&&[legacyDiaryInstruction,previousDiaryInstruction,lastDiaryInstruction].includes(p.instruction)?diaryInstruction:p.kind==='fanfic'&&[legacyFanficInstruction,previousFanficInstruction].includes(p.instruction)?fanficInstruction:p.instruction,...(p.templateId?{templateId:p.templateId}:diary?{templateId:'spirit' as const}:{}),...(p.charId?{charId:p.charId}:{})};
+    return {...(p.layoutVersion===2?{layoutVersion:2 as const}:{}),...(p.regexIds?{regexIds:[...new Set<string>(p.regexIds)]}:{}),slot:p.slot,kind:p.kind,enabled:p.enabled,title:p.title.trim(),instruction:p.kind==='forum'&&p.instruction===legacyForumInstruction?forumInstruction:diary&&[legacyDiaryInstruction,previousDiaryInstruction,lastDiaryInstruction].includes(p.instruction)?diaryInstruction:p.kind==='fanfic'&&[legacyFanficInstruction,previousFanficInstruction].includes(p.instruction)?fanficInstruction:p.instruction,...(p.templateId?{templateId:p.templateId}:diary?{templateId:'spirit' as const}:{}),...(p.charId?{charId:p.charId}:{})};
   }).sort((a,b)=>a.slot-b.slot);
   if(!slots.has(1)||!slots.has(2))throw new Error('小剧场设置须包含论坛和群聊');
   return legacy?[...cleaned,...defaultTheaters().filter(s=>s.slot>4)]:cleaned;

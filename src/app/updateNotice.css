@@ -1,0 +1,24 @@
+#sr-update,#sr-update-chip{font-family:Inter,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.6;letter-spacing:normal;text-align:left;border:0;box-sizing:border-box}
+#sr-update{position:fixed;inset:0;margin:auto;width:min(420px,calc(100vw - 32px));height:max-content;max-height:90dvh;overflow:auto;padding:0;color:#183339;background:#fcfcf7;border-radius:22px;box-shadow:0 24px 88px #031d3270;color-scheme:light}
+#sr-update:not([open]),#sr-update [hidden],#sr-update-chip[hidden]{display:none!important}
+#sr-update::backdrop{background:rgba(12,30,44,.48);backdrop-filter:blur(5px)}
+#sr-update .sr-sky{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 85% 55%,#296366,transparent 60%),linear-gradient(120deg,#102b3d,#123e4b);color:#f9f8ea;padding:23px 28px 20px}
+#sr-update .sr-sky svg{position:absolute;right:-17px;top:1%;height:100%;z-index:-1;max-width:52%;width:208px}
+#sr-update .sr-meta{font-size:12px;letter-spacing:.16em;color:#bbe1d8}
+#sr-update .sr-clock{font:500 46px/1.25 'Segoe UI',sans-serif;letter-spacing:.04em;font-variant-numeric:tabular-nums;margin:3px 0 0;color:#fffbec}
+#sr-update .sr-time{font-size:12px;color:#c3dbdb}
+#sr-update .sr-copy{padding:23px 28px 26px}
+#sr-update h2{font-weight:700;font-family:inherit;font-size:22px;line-height:1.5;color:#163941;margin:0 0 9px;letter-spacing:.02em}
+#sr-update p{font:normal 15px/1.8 'PingFang SC','Microsoft YaHei',sans-serif;color:#475e63;margin:0;word-break:normal}
+#sr-update strong{color:#0b655e;font-weight:650}
+#sr-update footer{display:flex;gap:10px;margin:21px 0 0;padding:0;background:transparent;border:0}
+#sr-update button,#sr-update-chip{appearance:none;cursor:pointer;border-radius:12px;background:#11655e;color:white;padding:11px 15px;border:0;font:600 15px/1.55 'PingFang SC','Microsoft YaHei',sans-serif;white-space:nowrap;min-height:45px;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:none;min-width:0}
+#sr-update button:first-child{flex:1.6}
+#sr-update button:last-child{background:#e8efec;color:#30534f;flex:1}
+#sr-update button:focus-visible,#sr-update-chip:focus-visible{outline:3px solid #dfa959;outline-offset:3px}
+#sr-update button:hover,#sr-update-chip:hover{filter:brightness(1.06)}
+#sr-update button:disabled{opacity:.66;cursor:wait}
+#sr-update .sr-note{margin-top:12px;font-size:13px;color:#12625c}
+#sr-update .sr-demo{color:#806945;font-size:12px;text-align:center;margin-top:13px}
+#sr-update-chip{position:fixed;z-index:2147483600;bottom:calc(18px + env(safe-area-inset-bottom));right:16px;box-shadow:0 5px 24px #0d243533;border-radius:40px;font-variant-numeric:tabular-nums}
+@media(max-width:365px){#sr-update .sr-copy,#sr-update .sr-sky{padding:19px}#sr-update button{padding:10px 7px;font-size:14px}#sr-update .sr-clock{font-size:39px}}

@@ -1,5 +1,9 @@
+import {builtinStickers} from '../data/builtinStickers.ts';
 import type {TerminalMessage} from './personalTerminal';
+import {replaceTerminalStickerTags} from './terminalStickerTags.ts';
 export interface TerminalSticker {name:string;url:string}
+/** Personal entries take priority by name; no mutation or save migration. */
+export function availableStickers(stickers:readonly TerminalSticker[]=[]):TerminalSticker[]{const names=new Set(stickers.map(s=>s.name));return [...stickers,...builtinStickers().filter(s=>!names.has(s.name))];}
 export interface TerminalQuote {messageId:string;sender:string;name:string;text:string}
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 export function cleanSticker(value:unknown):TerminalSticker {
@@ -32,11 +36,13 @@ export function terminalChatText(m:Pick<TerminalMessage,'text'|'sticker'|'replyT
 
 /** Wire tags keep automatic batches readable by old clients. Only a saved catalogue URL
  * can become an image; model-supplied URLs never enter the stored sticker field. */
-export function characterStickerMessage(text:string,stickers:TerminalSticker[]=[]):{text:string;sticker?:TerminalSticker}{
- const match=/\[表情包[：:]([^\]\r\n]{1,60})\]/u.exec(text);
- if(!match)return {text};
- const found=stickers.find(s=>s.name===match[1]);if(!found)return {text};
- const sticker=cleanSticker(found),caption=text.replace(/\[表情包[：:][^\]\r\n]{1,60}\]/gu,'').trim();
- return {text:caption||'[表情包：'+sticker.name+']',sticker};
+export function characterStickerMessage(text:string,stickers:readonly TerminalSticker[]=[]):{text:string;sticker?:TerminalSticker}{
+ let sticker:TerminalSticker|undefined;
+ const caption=replaceTerminalStickerTags(text,(tag,name)=>{
+  if(sticker)return name===sticker.name?'':tag;
+  const found=stickers.find(s=>s.name===name)||builtinStickers().find(s=>s.name===name);if(!found)return tag;
+  sticker=cleanSticker(found);return '';
+ }).trim();
+ return sticker?{text:caption||'[表情包：'+sticker.name+']',sticker}:{text};
 }
-export function characterStickerNames(stickers:TerminalSticker[]=[]){return stickers.map(s=>s.name).filter(name=>!/[\[\]\r\n]/.test(name));}
+export function characterStickerNames(stickers:TerminalSticker[]=[]){return availableStickers(stickers.slice(0,200)).map(s=>s.name).filter(name=>!/[\[\]\r\n]/.test(name));}

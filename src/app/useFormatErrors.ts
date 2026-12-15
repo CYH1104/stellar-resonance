@@ -1,6 +1,8 @@
 ﻿import {ref} from 'vue';
 import {FormatErrorRepository,type FormatErrorRecord} from '../storage/formatErrors';
 import {safeLogText,sanitizeLogValue} from '../domain/logText';
+// HTTP origins may have getRandomValues but no randomUUID.
+export const logId=()=>crypto.randomUUID?.()??Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
 const recordLimit=1200000;
 function fit(record:FormatErrorRecord){
  if(JSON.stringify(record).length<=recordLimit)return record;
@@ -24,7 +26,7 @@ export function useFormatErrors(secrets:()=>string[]=()=>[]){
   await change(()=>{
    const secretValues=secrets();
    const cleanMeta=meta?sanitizeLogValue(meta,secretValues) as typeof meta:undefined;
-   const entry:FormatErrorRecord={id:crypto.randomUUID(),at:new Date().toISOString(),sessionId,turnId,kind,...(cleanMeta||{}),code:safeLogText(code,secretValues,100),raw:safeLogText(raw,secretValues)};
+   const entry:FormatErrorRecord={id:logId(),at:new Date().toISOString(),sessionId,turnId,kind,...(cleanMeta||{}),code:safeLogText(code,secretValues,100),raw:safeLogText(raw,secretValues)};
    entries.value.unshift(fit(entry));entries.value=entries.value.slice(0,100);
   });
  }

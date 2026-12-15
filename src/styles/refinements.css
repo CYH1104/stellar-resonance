@@ -116,7 +116,8 @@ html,body,*{scrollbar-width:none!important;-ms-overflow-style:none!important}*::
 #academy-workspace .status-panel .resizable-panel-body>.actor-card{border:0;border-radius:0;margin:0;min-height:0}
 #academy-workspace .inline-suggestions{margin:20px 0 8px;padding:0;border-top:0}
 #academy-workspace .inline-suggestions button,#academy-workspace .shortcuts button{display:block;text-align:center;border-bottom:1px solid var(--color-border)!important;padding:9px 12px!important;margin:0;width:100%;line-height:1.7}
-#academy-workspace .composer-tools .shortcuts{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:4px 12px}
+:is(#academy-workspace, #app) .composer-tools .shortcuts{display:flex;flex-wrap:nowrap;min-width:0;gap:8px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;overscroll-behavior-x:contain}
+:is(#academy-workspace, #app) .composer-tools .shortcuts button{flex:0 0 auto;width:auto;min-width:0;max-width:min(18em,85%);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:5px 10px!important;line-height:1.5;min-height:34px}
 #academy-workspace .message-operation-footer{position:relative;flex:none;clear:both}
 #academy-workspace .message-operation-footer .composer-more{position:static;float:none;display:inline-flex;justify-content:center;align-items:center;flex:none;width:28px;height:24px;margin:0;line-height:1;letter-spacing:1px!important}
 #academy-workspace .reply-action-menu,#academy-workspace .user-action-menu{bottom:auto;right:auto;transform:none}

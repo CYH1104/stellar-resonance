@@ -108,7 +108,7 @@ export function terminalJobFacts(s:Session,job:TerminalJob):string{
  * really wrote, so it survives a reload and stays byte-identical to the first request. */
 export function terminalCommittedFacts(s:Session,index:number):string{
  const turn=s.turns[index];if(!turn)return '';
- const jobs=(s.terminal?.jobs||[]).filter(job=>job.turnId===turn.id&&job.status==='ready'&&(job.mode!=='terminal-first'||job.id===terminalAutoJobId(s,index,'terminal-first')));
+ const jobs=(s.terminal?.jobs||[]).filter(job=>job.turnId===turn.id&&terminalAnchorActive(s,job.anchor)&&(job.status==='ready'||!!terminalJobFacts(s,job))&&(job.mode!=='terminal-first'||job.id===terminalAutoJobId(s,index,'terminal-first')));
  const job=jobs.find(job=>job.mode==='terminal-first')||jobs.find(job=>job.mode==='story-first')||jobs.find(job=>job.kind==='messages');
  return job?terminalJobFacts(s,job):'';
 }
@@ -140,7 +140,8 @@ export function planTerminalAuto(s:Session,index:number,mode:TerminalAutoMode,op
   // same anchor, so upgrading never writes a second copy of an already stored round.
   const prefixes=[prefix(jobId,g.id),`main:${anchor.key}:${g.id}:`];
   const taken=new Set(c.messages.flatMap(m=>{if(typeof m.source!=='string')return [];const hit=prefixes.find(p=>m.source!.startsWith(p));if(!hit)return [];const n=Number(m.source.slice(hit.length));return Number.isInteger(n)?[n]:[];}));
-  const slots=Array.from({length:terminalGroupMessages.max},(_,i)=>i).filter(i=>!taken.has(i)).slice(0,terminalGroupMessages.min);
+  const remaining=taken.size?Math.max(0,terminalGroupMessages.min-taken.size):terminalGroupMessages.max;
+  const slots=Array.from({length:terminalGroupMessages.max},(_,i)=>i).filter(i=>!taken.has(i)).slice(0,remaining);
   return slots.length?[{...g,slots}]:[];
  });
  const initialize=!socialOnly&&!context.initialized&&t.conversations.filter(c=>c.group&&c.joined!==false&&c.origin==='default'&&(!c.anchor||terminalAnchorActive(s,c.anchor,boundary))&&(!c.producedBy||terminalOriginActive(s,c.producedBy))).length<2;
@@ -154,11 +155,11 @@ export function planTerminalAuto(s:Session,index:number,mode:TerminalAutoMode,op
  if(!socialOnly&&!groups.length&&!initialize&&!socialRequired&&!(social&&storyGameSignal(variant?.text||'')))return undefined;
  const plan:TerminalAutoPlan={jobId,anchor,turnId:turn.id,variantId:variant?.id||'',origin:terminalOrigin(s,index)!,mode:socialOnly?'story-first':mode,socialOnly,socialRequired,initialize,newGroupIds:context.newGroupIds,groups,social,privateRecipientIds:[...(context.privateRecipientIds||[])],context};
  if(!terminalAutoJob(s,jobId))(t.jobs||=[]).push({id:jobId,kind:'messages',target:'auto',anchor,status:'failed',turnId:turn.id,variantId:variant?.id||'',mode:socialOnly?'social-review':mode} as TerminalJob);
- return {plan,context};
+ return {plan,context:terminalAutoContext(s,plan,context)};
 }
 
 export function terminalAutoContext(s:Session,plan:TerminalAutoPlan,base:import('./terminalMain').TerminalMainContext){
- return {...base,initialized:!plan.initialize,groups:plan.groups.map(({slots,...g})=>g),privateRecipientIds:plan.privateRecipientIds};
+ return {...base,initialized:!plan.initialize,groups:plan.groups.map(({slots,...g})=>({...g,...(slots.length<terminalGroupMessages.min?{messageCount:slots.length}:{})})),privateRecipientIds:plan.privateRecipientIds};
 }
 
 /** Apply a terminal batch generated for this plan. Every write is keyed by the job id,
@@ -176,12 +177,14 @@ export function applyTerminalAuto(s:Session,plan:TerminalAutoPlan,raw:TerminalMa
  const batch=cleanTerminalBatch(raw,actors,context,()=>{});
  const names=new Map(actors.map(a=>[a.id,a.name]));
  const origin=plan.origin;
+ if(job.status==='ready')return {status:job.status,added:0,error:job.error,facts:terminalJobFacts(s,job)};
+ const priorFacts=terminalJobFacts(s,job);
  let added=0;const facts:string[]=[];
  for(const group of batch.groups){
   let c=t.conversations.find(c=>c.id===group.id);const target=plan.groups.find(g=>g.id===group.id);
   if(!c&&plan.initialize&&plan.newGroupIds.includes(group.id)){c={id:group.id,title:group.title,members:group.members,ownerId:group.ownerId,adminIds:group.adminIds.slice(0,groupAutoAdminLimit),announcement:group.announcement,messages:[],unread:0,group:true,origin:'default',joined:true,managementReady:!!group.ownerId,anchor:plan.anchor,producedBy:origin};t.conversations.push(c);}
   if(!c||c.joined===false||c.anchor&&!terminalAnchorActive(s,c.anchor)||!target&&!plan.initialize)continue;
-  const slots=target?.slots||[0,1,2,3];
+  const slots=target?.slots||Array.from({length:terminalGroupMessages.max},(_,i)=>i);
   for(const [offset,message]of group.messages.slice(0,slots.length).entries()){
    const source=prefix(plan.jobId,c.id)+slots[offset];
    if(c.messages.some(m=>m.source===source)||!c.members.includes(message.id))continue;
@@ -197,7 +200,8 @@ export function applyTerminalAuto(s:Session,plan:TerminalAutoPlan,raw:TerminalMa
   let c=t.conversations.find(c=>!c.group&&c.members[0]===message.id);
   if(!c){c={id:crypto.randomUUID(),title:names.get(message.id)||message.id,members:[message.id],group:false,announcement:'',messages:[],unread:0,origin:'manual',joined:true,producedBy:origin};t.conversations.push(c);}
   const source=`auto:${plan.jobId}:private:${i}`;
-  if(c.messages.some(m=>m.source===source))continue;
+  // A retry can move a previously accepted reply to another position in the batch.
+  if(c.messages.some(m=>m.source===source||m.sender===message.id&&m.source?.startsWith(`auto:${plan.jobId}:private:`)&&m.text.trim()===message.text.trim()))continue;
   const displayName=names.get(message.id)||message.id;
   c.messages.push({id:terminalMessageId(source),sender:message.id,displayName,text:message.text,at:new Date().toISOString(),source,anchor:plan.anchor,origin,knownBy:['player',message.id]});c.unread++;added++;
   // Only this participant and the player know it: the label keeps the prose from broadcasting it.
@@ -222,10 +226,10 @@ export function applyTerminalAuto(s:Session,plan:TerminalAutoPlan,raw:TerminalMa
  // An empty social answer is only a failure when the committed prose already claimed it.
  const socialDone=!plan.socialRequired||batch.friendRequests.length>0||actionResults.length>0&&actionResults.every(a=>a.status==='applied'||a.status==='existing');
  job.status=!missing.length&&initialized&&socialDone?'ready':'failed';
- job.error=job.status==='failed'?['终端部分未完成',...missing.map(g=>g.title+'消息不足'+terminalGroupMessages.min+'条'),...(!initialized?['默认群消息尚未补齐']:[]),...(!socialDone?['未生成对应申请或邀请动作；不代表角色拒绝']:[])].join('；'):undefined;
+ job.error=job.status==='failed'?['终端部分未完成',...missing.map(g=>g.title+'已保存'+written(t.conversations.find(c=>c.id===g.id)!,g.id)+'条，还差'+(terminalGroupMessages.min-written(t.conversations.find(c=>c.id===g.id)!,g.id))+'条'),...(!initialized?['默认群消息尚未补齐']:[]),...(!socialDone?['未生成对应申请或邀请动作；不代表角色拒绝']:[])].join('；'):undefined;
  t.groupsReady=t.conversations.filter(c=>c.group&&c.joined!==false).length>=2;
  syncTerminalMemoryNotes(s);
- const committed=facts.join('\n').slice(0,6000);
+ const committed=[priorFacts,...facts].filter(Boolean).join('\n').slice(0,6000);
  // Persist the committed facts on the job so a prose retry or a reload replays exactly this
  // round instead of asking the model again or inventing a second copy of the messages.
  job.facts=committed||undefined;

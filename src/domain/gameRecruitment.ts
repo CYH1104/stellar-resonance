@@ -3,7 +3,7 @@ export interface GameFriendCandidate {id:string;basis:'profile'|'memory'|'infere
 export interface GameHostDecision {accepted:boolean;reply:string;friendEstimate:number;candidates:GameFriendCandidate[];selectedIds:string[]}
 export interface GameGuestDecision {id:string;accepted:boolean;reply:string}
 export interface GameRecruitment {source:'player'|'story';input:string;mode:'joined'|'spectating'|'either';host?:GameHostDecision;guests:GameGuestDecision[]}
-export const gameSeatCount=(kind:StoryGameKind)=>kind==='drawing'?2:kind==='landlord'?3:kind==='mahjong'?4:kind==='werewolf'?6:3;
+export const gameSeatCount=(kind:StoryGameKind)=>kind==='undercover'?8:kind==='drawing'?2:kind==='landlord'?3:kind==='mahjong'?4:kind==='werewolf'?6:3;
 export const requiredGameNpcs=(kind:StoryGameKind,mode:GameRecruitment['mode'])=>gameSeatCount(kind)-(mode==='joined'?1:0);
 const object=(v:unknown):v is Record<string,any>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const text=(v:unknown,n:number)=>typeof v==='string'&&!!v.trim()&&v.length<=n;
@@ -22,7 +22,7 @@ export function cleanGameGuestDecision(raw:unknown,expectedId:string):GameGuestD
 }
 export function validateGameRecruitment(raw:unknown,kind:StoryGameKind,hostId:string):asserts raw is GameRecruitment{
  keys(raw,['source','input','mode','host','guests']);
- if(!['player','story'].includes(raw.source)||!text(raw.input,500)||!['joined','spectating','either'].includes(raw.mode)||raw.source==='player'&&raw.mode==='either'||!Array.isArray(raw.guests)||raw.guests.length>5)fail();
+ if(!['player','story'].includes(raw.source)||!text(raw.input,500)||!['joined','spectating','either'].includes(raw.mode)||raw.source==='player'&&raw.mode==='either'||!Array.isArray(raw.guests)||raw.guests.length>(kind==='undercover'?7:5))fail();
  const host=raw.host===undefined?undefined:cleanGameHostDecision(raw.host,hostId,requiredGameNpcs(kind,raw.mode)-1);
  if(!host&&raw.guests.length||new Set(raw.guests.map((g:any)=>g?.id)).size!==raw.guests.length)fail();
  for(const guest of raw.guests){if(!host?.accepted||!host.selectedIds.includes(guest?.id))fail();cleanGameGuestDecision(guest,guest.id);}

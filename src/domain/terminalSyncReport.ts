@@ -17,6 +17,7 @@ export function terminalSyncSummary(codes:string[],report?:TerminalSyncReport){
  if(!report){const reasons=codes.map(c=>({STATE_TERMINAL_GROUP_METADATA_RETAINED:'群资料保持原样',STATE_TERMINAL_GROUP_MISSING:'已有群未返回',STATE_TERMINAL_GROUP_SKIPPED:'群内容被拒绝',STATE_TERMINAL_GROUP_MESSAGE_SKIPPED:'群消息被拒绝',STATE_TERMINAL_PRIVATE_SKIPPED:'私聊被拒绝',STATE_TERMINAL_COURSES_RETAINED:'课程未更新'}[c]||c));return reasons.join('；')+'。具体处理数量未记录。';}
  const issues=report.issues,parts:string[]=[];
  if(issues.some(i=>i.count===0&&i.category!=='courses'))parts.push('部分分类缺失或格式不正确，缺失数量无法确认');
+ if(issues.some(i=>i.code==='STATE_TERMINAL_GROUP_TOPIC_RETAINED'))parts.push('部分群话题缺失，已保留有效消息');
  if(issues.some(i=>i.code==='STATE_TERMINAL_GROUP_METADATA_RETAINED'))parts.push('群资料保持原样');
  const missing=issues.filter(i=>i.category==='groups'&&i.code==='STATE_TERMINAL_GROUP_MISSING').reduce((n,i)=>n+i.count,0);if(missing)parts.push(`${missing}个已有群未返回`);
  const groups=issues.filter(i=>i.category==='groups'&&i.action!=='retained').reduce((n,i)=>n+i.count,0);if(groups)parts.push(`${groups}个群未同步`);

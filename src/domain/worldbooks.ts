@@ -10,7 +10,7 @@ export interface WorldEntry {
   extra:string; scope?:LoreScope;
 }
 export interface Worldbook {
-  id:string; name:string; entries:WorldEntry[]; scanDepth:number; recursive:boolean;
+  id:string; name:string; allSessions?:boolean; entries:WorldEntry[]; scanDepth:number; recursive:boolean;
   caseSensitive:boolean; wholeWords:boolean; budget:number; extra:string; scope?:LoreScope;
 }
 export interface LoreContext {messages:string[]; userName:string; charName:string; persona?:string; seed:string; actors?:{id:string;name:string}[];characterDescription?:string;characterPersonality?:string;characterDepthPrompt?:string;scenario?:string;creatorNotes?:string;characterTags?:string[];generationType?:string}
@@ -67,7 +67,7 @@ export function cleanWorldbooks(value:unknown):Worldbook[] {
     const v=raw as Worldbook;readExtra(v.extra);const id=str(v.id,128);if(!id||ids.has(id))fail('世界书标识重复或为空');ids.add(id);
     const entries=v.entries.map(cleanWorldEntry),entryIds=new Set(entries.map(e=>e.id));if(entryIds.size!==entries.length||entryIds.has(''))fail('世界书条目标识重复或为空');
     for(const entry of entries){const npc=npcProfileFromExtra(entry.extra);if(!npc)continue;const value=JSON.stringify(npc.persona),previous=npcVersions.get(npc.id);if(previous!==undefined&&previous!==value)fail('同一 NPC 存在不同版本，请先导出备份并解决世界书冲突：'+npc.persona.name);npcVersions.set(npc.id,value);}
-    const book:Worldbook={id,name:str(v.name,200,'未命名世界书'),entries,scanDepth:integer(v.scanDepth,2,0,1000),recursive:bool(v.recursive),caseSensitive:bool(v.caseSensitive),wholeWords:bool(v.wholeWords),budget:integer(v.budget,30000,100,100000),extra:str(v.extra,WORLD_FILE_LIMIT,'{}'),scope:cleanScope(v.scope)};
+    const book:Worldbook={...(v.allSessions!==undefined?{allSessions:bool(v.allSessions)}:{}),id,name:str(v.name,200,'未命名世界书'),entries,scanDepth:integer(v.scanDepth,2,0,1000),recursive:bool(v.recursive),caseSensitive:bool(v.caseSensitive),wholeWords:bool(v.wholeWords),budget:integer(v.budget,30000,100,100000),extra:str(v.extra,WORLD_FILE_LIMIT,'{}'),scope:cleanScope(v.scope)};
     total+=JSON.stringify(book).length;if(total>12*1024*1024)fail('本地世界书总大小超过 12MB，请分别导出后精简');return book;
   });
 }
