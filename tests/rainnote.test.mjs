@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {buildMessages,StoryDecoder} from '../server/ai.mjs';
 import {continuedMessages,repairedMessages} from '../server/story-stream.mjs';
-import {rainnoteInstruction} from '../server/state-protocol.mjs';
 import {rainnoteCard,rainnotePattern,storyWithoutRainnote} from '../src/domain/rainnote.ts';
 import {cleanRegexRules} from '../src/domain/regex.ts';
 import {terminalSocialSignal,terminalClaimNeedsReview} from '../src/domain/terminalAuto.ts';
@@ -12,14 +11,22 @@ const note='<rainnote>\n[Header|《晨光》|窗外]\n[Raindrop|好友申请已�
 const prose='我推开了教室的门。',text=note+'\n'+prose;
 const prompt={id:'one',name:'改名后',enabled:true,content:note,role:'system',position:'after'};
 const request={persona:{name:'玩家'},input:'进门',history:[],opening:'',presets:[],memories:[],state:{player:{id:'player',name:'玩家',present:true},characters:[]},promptEntries:[prompt]};
-const count=msgs=>msgs.filter(m=>m.role==='system'&&m.content===rainnoteInstruction).length;
-test('fresh prose only, including separate or disabled state, never repeat on continuation or repair',()=>{
- for(const opts of [{},{stateEnabled:false},{stateSeparate:true},{generationType:'regenerate'}]){
-  const built=buildMessages(card,{...request,...opts});assert.equal(count(built.messages),1);
-  assert.equal(count(continuedMessages(built.messages,text,'玩家')),0);
-  const repair=repairedMessages(built.messages,text,built.card,built.state);assert.equal(count(repair),0);assert.equal(repair.find(m=>m.role==='assistant').content,prose);
+test('an imported header changes only the preset entry, never the server instructions',()=>{
+ const control='ordinary preset entry';
+ for(const opts of [{},{stateEnabled:false},{stateSeparate:true},{generationType:'regenerate'},{generationType:'continue'}]){
+  const build=content=>buildMessages(card,{...request,...opts,requestId:'same-request',promptEntries:[{...prompt,content}]});
+  const built=build(note),reference=build(control);
+  const replaceEntry=m=>m.content===control?{...m,content:note}:m;
+  assert.equal(built.messages.filter(m=>m.content===note).length,1);
+  assert.deepEqual(built.messages,reference.messages.map(replaceEntry));
+  assert.deepEqual(continuedMessages(built.messages,text,'player'),continuedMessages(reference.messages,text,'player').map(replaceEntry));
+  const repair=repairedMessages(built.messages,text,built.card,built.state);
+  assert.equal(repair.find(m=>m.role==='assistant').content,prose);
  }
- for(const opts of [{generationType:'continue'},{continuation:{mode:'state',partial:text}},{promptEntries:[],input:note},{promptEntries:[{...prompt,enabled:false}]},{promptEntries:[{...prompt,content:'{{lastUserMessage}}'}],input:note},{promptEntries:[{...prompt,triggers:['regenerate']}]},{promptEntries:[{...prompt,content:note.slice(0,-12)}]}])assert.equal(count(buildMessages(card,{...request,...opts}).messages),0);
+ for(const entry of [{...prompt,enabled:false},{...prompt,triggers:['regenerate']}]){
+  const built=buildMessages(card,{...request,promptEntries:[entry]});
+  assert.ok(built.messages.every(m=>!m.content.includes('<rainnote>')));
+ }
 });
 const context={placement:2,scope:'display'};
 const [rule]=cleanRegexRules([{findRegex:rainnotePattern,replaceString:'<style>.title{color:red}</style><div class="title">$1 $2 $3 $4 $5</div>',markdownOnly:true,placement:[2]}]);
