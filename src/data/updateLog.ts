@@ -1,6 +1,7 @@
 import type {UpdateEntry} from '../domain/updateLog';
 /** User-facing release history. New releases add a dated, channel-scoped entry here. */
 export const updateEntries:UpdateEntry[]=[
+ {id:'20261215-preset-styles',date:'2026-12-15 14:48',title:'正文样式跟随启用的正则规则',channels:['test'],items:['显示正则可为正文不同位置的匹配内容添加静态样式，无需开启同名提示词。关闭样式规则后可查看原文。','正则面板的「测试替换」可预览单条 AI 回复规则在最新楼层的显示效果。','已取消对特定预设标签的特殊处理。记忆、状态更新和终端消息恢复按原有规则读取剧情。']},
  {id:'20261215-rainnote-wrappers',date:'2026-12-15 13:34',title:'修复部分文首杂谈卡片不显示的问题',channels:['test'],items:['正文标签包住文首杂谈时，也能按已启用的显示正则展示卡片。已有回复中包含完整杂谈的，刷新后即可查看，无需重新生成。']},
  {id:'20261215-preset-only',date:'2026-12-15 13:11',title:'文首杂谈改为只跟随预设',channels:['test'],items:['已撤回额外的文首提示词。生成和重新生成时，是否要求输出杂谈由你启用的预设决定。','保留文首卡片样式。要显示卡片，请同时开启文首杂谈条目和对应的显示正则。']},
  {id:'20261215-rainnote-display',date:'2026-12-15 13:04',title:'支持文首杂谈卡片样式',channels:['test'],items:['模型返回完整的文首杂谈时，可按匹配的显示正则排版标题、杂谈和双语引言。','整理记忆和识别终端邀请时会跳过完整的文首杂谈，避免把题外话当成剧情。']},

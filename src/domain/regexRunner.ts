@@ -1,3 +1,5 @@
+import type {StyledChunk} from './storyStyles';
+interface RegexResult {text:string;errors:string[];styles?:StyledChunk[]}
 import type {RegexRule,RegexContext} from './regex';
 let worker:Worker|undefined, ready:Promise<boolean>|undefined;
 let queue:Promise<unknown>=Promise.resolve();
@@ -16,7 +18,7 @@ export function preloadRegexWorker():Promise<boolean>{
  }catch{worker=undefined;ready=undefined;settle(false);}
  return pending;
 }
-export function runRegex(text:string,rules:RegexRule[],context:RegexContext,signal?:AbortSignal):Promise<{text:string;errors:string[]}>{
+export function runRegex(text:string,rules:RegexRule[],context:RegexContext,signal?:AbortSignal,story?:{streaming:boolean}):Promise<RegexResult>{
  if(signal?.aborted)return Promise.reject(new DOMException('已停止','AbortError'));
  if(!rules.some(r=>!r.disabled&&r.placement.includes(context.placement)))return Promise.resolve({text,errors:[]});
  const task=queue.then(async()=>{
@@ -24,7 +26,7 @@ export function runRegex(text:string,rules:RegexRule[],context:RegexContext,sign
   if(!await preloadRegexWorker()||!worker)return {text,errors:['正则渲染线程启动失败或超时，已保留原文']};
   if(signal?.aborted)throw new DOMException('已停止','AbortError');
   const current=worker;
-  return new Promise<{text:string;errors:string[]}>((resolve,reject)=>{
+  return new Promise<RegexResult>((resolve,reject)=>{
    let latest={text,errors:[] as string[]},ruleName='';
    const cleanup=()=>{clearTimeout(timer);signal?.removeEventListener('abort',abort);finishActive=undefined;current.onmessage=null;};
    const finish=(message:string)=>{cleanup();resolve({text:latest.text,errors:[...latest.errors,message]});};
@@ -36,7 +38,7 @@ export function runRegex(text:string,rules:RegexRule[],context:RegexContext,sign
     if(event.data.type==='progress'){latest={text:event.data.text,errors:event.data.errors};ruleName=event.data.ruleName;clearTimeout(timer);timer=setTimeout(timeout,1500);return;}
     cleanup();resolve(event.data);
    };
-   try{current.postMessage({text,rules:JSON.parse(JSON.stringify(rules)),context});}
+   try{current.postMessage({text,rules:JSON.parse(JSON.stringify(rules)),context,story});}
    catch{finish('正则处理失败，已保留原文');disposeRegexWorker();}
   });
  });

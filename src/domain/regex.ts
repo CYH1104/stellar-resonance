@@ -23,27 +23,36 @@ export function regexPattern(source:string):RegExp{
   return new RegExp(literal?literal[1]:source,literal?literal[2]: 'g');
 }
 export interface RegexContext {placement:number;scope:'display'|'prompt';depth?:number;edited?:boolean;user?:string;char?:string}
-/** Imported rules may clean text, but cannot supply executable or decorative markup. */
+/** Plain display text never contains injected templates. Story styles are rendered separately. */
 export function injectsHtml(rule:RegexRule){return /<!--|<!doctype|<\/?(?!(?:br|b|i|em|strong)\b)[a-z][\w:-]*(?:\s[^<>]*|\s*\/?)>/i.test(rule.replaceString.replace(/\$<[^>]+>/g,''));}
 function macros(text:string,c:RegexContext,escape=false){return text.replace(/\{\{(user|char)\}\}/gi,(_,key:string)=>{const value=c[key.toLowerCase() as 'user'|'char']||'';return escape?value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'):value;});}
+export function ruleApplies(r:RegexRule,context:RegexContext){
+    if(context.placement===7&&context.scope!=='display')return false;
+    if(r.disabled||!r.placement.includes(context.placement)||context.edited&&!r.runOnEdit)return false;
+    if((r.markdownOnly||r.promptOnly)&&!(context.scope==='display'?r.markdownOnly:r.promptOnly))return false;
+    if(context.depth!==undefined&&(r.minDepth!==null&&r.minDepth>=-1&&context.depth<r.minDepth||r.maxDepth!==null&&r.maxDepth>=0&&context.depth>r.maxDepth))return false;
+    return true;
+}
+export function rulePattern(r:RegexRule,context:RegexContext){
+  return regexPattern(r.substituteRegex?macros(r.findRegex,context,r.substituteRegex===2):r.findRegex);
+}
+export function captureValue(r:RegexRule,context:RegexContext,args:any[],n:string,name:string){
+  const groups=typeof args.at(-1)==='object'?args.at(-1):undefined;
+  const count=args.length-(groups?3:2);
+  let value=String((n?Number(n)<count?args[Number(n)]:undefined:groups?.[name])??'');
+  for(const trim of r.trimStrings)value=value.split(macros(trim,context)).join('');
+  return value;
+}
 export function applyRegexRules(text:string,rules:RegexRule[],context:RegexContext){
   const errors:string[]=[];let output=text;
   for(const r of rules){
-    if(context.placement===7&&context.scope!=='display')continue;
-    if(context.scope==='display'&&context.placement!==7&&injectsHtml(r))continue;
-    if(r.disabled||!r.placement.includes(context.placement)||context.edited&&!r.runOnEdit)continue;
-    if((r.markdownOnly||r.promptOnly)&&!(context.scope==='display'?r.markdownOnly:r.promptOnly))continue;
-    if(context.depth!==undefined&&(r.minDepth!==null&&r.minDepth>=-1&&context.depth<r.minDepth||r.maxDepth!==null&&r.maxDepth>=0&&context.depth>r.maxDepth))continue;
+    if(!ruleApplies(r,context)||context.scope==='display'&&context.placement!==7&&injectsHtml(r))continue;
     try{
-      const pattern=regexPattern(r.substituteRegex?macros(r.findRegex,context,r.substituteRegex===2):r.findRegex);
+      const pattern=rulePattern(r,context);
       const before=output;let replacementSize=0;
       output=output.replace(pattern,(...args:any[])=>{
-        const groups=typeof args.at(-1)==='object'?args.at(-1):undefined;
-        const count=args.length-(groups?3:2);
-        const replacement=r.replaceString.replace(/\{\{match\}\}/gi,'$0').replace(/\$(\d+)|\$<([^>]+)>/g,(_,n:string,name:string)=>{
-          let value=String((n?Number(n)<count?args[Number(n)]:undefined:groups?.[name])??'');
-          for(const trim of r.trimStrings)value=value.split(macros(trim,context)).join('');return value;
-        });const result=macros(replacement,context);replacementSize+=result.length;if(replacementSize>500000)throw Error('替换结果过大');return result;
+        const replacement=r.replaceString.replace(/\{\{match\}\}/gi,'$0').replace(/\$(\d+)|\$<([^>]+)>/g,(_,n:string,name:string)=>captureValue(r,context,args,n,name));
+        const result=macros(replacement,context);replacementSize+=result.length;if(replacementSize>500000)throw Error('替换结果过大');return result;
       });
       if(output.length>500000){output=before;throw Error('替换结果过大');}
     }catch(e){errors.push(r.scriptName+'：'+(e instanceof Error?e.message:'正则错误'));}

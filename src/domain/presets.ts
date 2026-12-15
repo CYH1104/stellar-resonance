@@ -1,4 +1,4 @@
-import {importRegexRules,injectsHtml,type RegexRule} from './regex.ts';
+import {importRegexRules,type RegexRule} from './regex.ts';
 import type {Preset,Profile} from './contracts';
 import {cleanPromptGroup,importPromptGroups,exportPromptGroups,restoreKnownPromptGroups} from './promptGroups.ts';
 import {detectPresetCompatibility,cleanPresetCompatibility} from './presetCompatibility.ts';
@@ -102,7 +102,7 @@ export function importTavernPreset(text:string,filename='导入预设',options:{
   warnings.push('模型思维链强制隐藏；导入的思考展示选项不能覆盖此规则。');
   warnings.push('仅应用提示词及受支持的采样参数；文件中的服务地址、模型与凭据不会导入。');
   const outputParsing=cleanOutputParsing(raw.extensions?.academy_output_parser);
-  const regexRules=importRegexRules(raw,id);if(regexRules.length)warnings.push(`已导入 ${regexRules.length} 条正则，可在聊天顶栏“正则”中编辑和开关。正文支持匹配的文首杂谈静态样式，其他 HTML 注入规则仍停用；提示词侧规则保留。`);return {id,name,entries,parameters,warnings,regexRules,outputParsing};
+  const regexRules=importRegexRules(raw,id);if(regexRules.length)warnings.push(`已导入 ${regexRules.length} 条正则，可在聊天顶栏“正则”中编辑和开关。正文支持用显示正则为匹配的文字添加静态样式。脚本和动态属性不会执行。`);return {id,name,entries,parameters,warnings,regexRules,outputParsing};
 }
 export function exportTavernPreset(entries:Preset[],profile:Profile,regexRules:RegexRule[]=[],outputParsing?:OutputParsing){
   const anchor=entries.find(p=>p.identifier==='chatHistory')||{id:'chatHistory',identifier:'chatHistory',name:'Chat History',content:'',enabled:true,marker:true} as Preset;

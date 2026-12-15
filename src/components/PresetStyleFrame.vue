@@ -15,5 +15,5 @@ function measure(){
 }
 onBeforeUnmount(()=>observer?.disconnect());
 </script>
-<template><iframe ref="frame" class="rainnote-frame" title="文首杂谈" sandbox="allow-same-origin" referrerpolicy="no-referrer" :srcdoc="page" :style="{height:height+'px'}" @load="measure" /></template>
-<style scoped>.rainnote-frame{display:block;border:0;width:100%;color:inherit}</style>
+<template><iframe ref="frame" class="preset-style-frame" title="预设样式" sandbox="allow-same-origin" referrerpolicy="no-referrer" :srcdoc="page" :style="{height:height+'px'}" @load="measure" /></template>
+<style scoped>.preset-style-frame{display:block;border:0;width:100%;color:inherit}</style>
