@@ -485,3 +485,4 @@ export function parseBackup(text: string): Snapshot {
   if (value.preferences.shortcuts.some(x=>typeof x!=='string') || !['demo','server'].includes(value.preferences.mode)) throw new Error('偏好格式不正确');
   value.preferences = cleanPreferences(value.preferences);for(const session of value.sessions)prepareForumLikes(session);return value;
 }
+

@@ -60,3 +60,4 @@ export interface Gateway {
   embed(texts: string[], profile: Profile, key: string, signal: AbortSignal): Promise<number[][]>;
 }
 export interface Repository { read(): Promise<Snapshot | undefined>; write(value: Snapshot): Promise<void> }
+
