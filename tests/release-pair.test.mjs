@@ -6,6 +6,7 @@ import {deployPair} from '../scripts/release-pair.mjs';
 
 // Real pointer/pending/marker files, injected process failures. No model calls or customer storage.
 async function fixture(t,{fail=''}={}){
+  await mkdir(resolve('.integration'),{recursive:true});
   const root=await mkdtemp(resolve('.integration','paired-release-'));
   t.after(()=>rm(root,{recursive:true,force:true}));
   const events=[],state={},instances=[],target='new-build',commit='b'.repeat(40);let failed=false;

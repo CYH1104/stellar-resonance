@@ -45,11 +45,13 @@ import {loadCard} from './load-card.mjs';
 import {setTavernContext} from './tavern-macro-engine.mjs';
 import {personaDescription} from './participants.mjs';
 import {developerAllowed,developerTrace} from './developer-mode.mjs';
+import {createApiConnections} from './api-connections.mjs';
 import {createAccounts} from './accounts.mjs';
 import {createEditorGateway} from './editor-gateway.mjs';
 import {randomEventMessages,parseRandomEvent} from './random-events.mjs';
 import {forumReplyMessages,parseForumReply,forumThreadMessages,parseForumThread} from './forum.mjs';
 import {forumActivityMessages,parseForumActivity} from './forum-activity.mjs';
+import {safeLogText} from '../src/domain/logText.ts';
 import {stripReasoning} from '../src/domain/reasoning.ts';
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg'};
 const safeString=(value,max)=>typeof value==='string'&&value.length<=max;
@@ -88,16 +90,38 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,s
 
   const theaterShares=createTheaterShares(resolve(dataDir,'theater-shares'));
   const stickerImages=createStickerImageSource({fetchImpl:stickerImageFetch,lookup:stickerImageLookup});
-  const sessions=new Map(),cookieName=`stellar_${projectId}${cookieSuffix}`,accountCookie=`academy_account_${projectId}${cookieSuffix}`;
+  const localSessions=new Map(),cookieName=`stellar_${projectId}${cookieSuffix}`,accountCookie=`academy_account_${projectId}${cookieSuffix}`;
+  const confirmations=accounts?await createApiConnections(stateDir,cookieName):null;
   const accountTokenOf=request=>request.headers.cookie?.split(';').map(p=>p.trim()).find(p=>p.startsWith(accountCookie+'='))?.slice(accountCookie.length+1);
   const worldName=source.world.greeting?.[0]?.match(/欢迎您，(.+?)第/)?.[1]||'';
   let server;
   function json(response,status,value,headers={}){response.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...headers});response.end(JSON.stringify(value));}
   function token(request){return request.headers.cookie?.split(';').map(p=>p.trim()).find(p=>p.startsWith(cookieName+'='))?.slice(cookieName.length+1);}
-  function session(request){const value=sessions.get(token(request));if(!value||value.expires<=Date.now()||accounts&&value.accountId!==accounts.user(accountTokenOf(request))?.id)throw modelError(401,'LOCAL_SESSION_REQUIRED');return value;}
-  function authorize(request,response){try{return session(request);}catch{}if(sessions.size>=512)sessions.clear();const fresh=randomBytes(24).toString('hex');const value={expires:Date.now()+86400000,connections:new Map(),accountId:accounts?.user(accountTokenOf(request))?.id};sessions.set(fresh,value);response.setHeader('Set-Cookie',`${cookieName}=${fresh}; HttpOnly; SameSite=Strict; Path=/api; Max-Age=86400`);return value;}
+  function session(request){
+    const apiToken=token(request);
+    if(accounts){
+      const login=accountTokenOf(request),account=accounts.user(login);
+      if(account&&apiToken===confirmations.token(login))return {accountId:account.id,connections:confirmations.forLogin(login)};
+    }else if(localSessions.has(apiToken))return localSessions.get(apiToken);
+    throw modelError(401,'LOCAL_SESSION_REQUIRED');
+  }
+  function authorize(request,response){
+    let fresh,age='';
+    if(accounts){
+      const login=accountTokenOf(request),expires=login&&accounts.loginExpires(login);
+      if(!expires)throw modelError(401,'ACCOUNT_REQUIRED');
+      fresh=confirmations.token(login);
+      if(token(request)===fresh)return;
+      age=`; Max-Age=${Math.ceil((expires-Date.now())/1000)}`;
+    }else{
+      if(localSessions.has(token(request)))return;
+      fresh=randomBytes(24).toString('hex');
+      localSessions.set(fresh,{connections:new Map()});
+    }
+    response.setHeader('Set-Cookie',`${cookieName}=${fresh}; HttpOnly; SameSite=Strict; Path=/api${age}${external?.protocol==='https:'?'; Secure':''}`);
+  }
   async function body(request,maxBytes=2*1024*1024){if(!request.headers['content-type']?.startsWith('application/json'))throw modelError(415,'JSON_REQUIRED');let size=0;const chunks=[];for await(const chunk of request){size+=chunk.length;if(size>maxBytes)throw modelError(413,'REQUEST_TOO_LARGE');chunks.push(chunk);}try{const value=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!value||typeof value!=='object'||Array.isArray(value))throw Error();return value;}catch{throw modelError(400,'INVALID_JSON');}}
-  async function connection(current,data){const selected=current.connections.get(data.profile?.id);if(!selected)throw modelError(412,'MODEL_NOT_CONFIGURED');if(data.profile.apiBaseUrl&&endpoint(data.profile.apiBaseUrl)!==selected.url)throw modelError(412,'MODEL_NOT_CONFIGURED');await relayPolicy.assert(selected.url);accounts?.recordRelay(current.accountId,selected.url,'request');return selected;}
+  async function connection(current,data){const url=data.profile?.apiBaseUrl?endpoint(data.profile.apiBaseUrl):undefined,selected=current.connections.get(data.profile?.id,url);if(!selected||url&&url!==selected.url)throw modelError(412,'MODEL_NOT_CONFIGURED');await relayPolicy.assert(selected.url);accounts?.recordRelay(current.accountId,selected.url,'request');return selected;}
   function createGame(data,source){
     if(Object.hasOwn(data,'presentCharacterIds'))throw modelError(400,'CAST_IS_AI_CONTROLLED');
     if(!data.persona||!safeString(data.persona.name,Infinity)||!data.persona.name.trim())throw modelError(400,'PLAYER_NAME_REQUIRED');
@@ -143,13 +167,13 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,s
         if(Number(request.headers['content-length']||0)>8192)throw modelError(413,'REQUEST_TOO_LARGE');
         const data=await body(request,8192);
         if(path==='/api/auth/reset/check'){json(response,200,{ok:accounts.checkReset(data.token)});return;}
-        if(path==='/api/auth/reset/apply'){await accounts.applyReset(data,request.socket.remoteAddress||'unknown');for(const [id,value]of sessions)if(!accounts.user(accountTokenOf(request))&&value.accountId===account?.id)sessions.delete(id);setAccountCookie('',0);json(response,200,{ok:true});return;}
-        if(path==='/api/auth/delete'||path==='/api/auth/reset-data'){await accounts.maintain(accountToken,data,path.endsWith('/delete')?'delete':'reset',request.socket.remoteAddress||'unknown');for(const [id,value]of sessions)if(value.accountId===account?.id)sessions.delete(id);setAccountCookie('',0);json(response,200,{ok:true});return;}
+        if(path==='/api/auth/reset/apply'){await accounts.applyReset(data,request.socket.remoteAddress||'unknown');if(account&&!accounts.user(accountToken))confirmations.forget(accountToken);setAccountCookie('',0);json(response,200,{ok:true});return;}
+        if(path==='/api/auth/delete'||path==='/api/auth/reset-data'){await accounts.maintain(accountToken,data,path.endsWith('/delete')?'delete':'reset',request.socket.remoteAddress||'unknown');if(account&&!accounts.user(accountToken))confirmations.forget(accountToken);setAccountCookie('',0);json(response,200,{ok:true});return;}
         if(path==='/api/auth/register'||path==='/api/auth/login'){
           const result=await accounts.enter(path.endsWith('/register')?'register':'login',data,request.socket.remoteAddress||'unknown');
-          accounts.logout(accountToken);setAccountCookie(result.token,result.maxAge);json(response,200,{user:result.user});return;
+          accounts.logout(accountToken);if(account)confirmations.forget(accountToken);setAccountCookie(result.token,result.maxAge);json(response,200,{user:result.user});return;
         }
-        if(path==='/api/auth/logout'){accounts.logout(accountToken);setAccountCookie('',0);const accountExpiry=response.getHeader('Set-Cookie');response.setHeader('Set-Cookie',[accountExpiry,`${cookieName}=; HttpOnly; SameSite=Strict; Path=/api; Max-Age=0${external?.protocol==='https:'?'; Secure':''}`]);sessions.delete(token(request));json(response,200,{ok:true});return;}
+        if(path==='/api/auth/logout'){accounts.logout(accountToken);if(account)confirmations.forget(accountToken);setAccountCookie('',0);const accountExpiry=response.getHeader('Set-Cookie');response.setHeader('Set-Cookie',[accountExpiry,`${cookieName}=; HttpOnly; SameSite=Strict; Path=/api; Max-Age=0${external?.protocol==='https:'?'; Secure':''}`]);json(response,200,{ok:true});return;}
         throw modelError(404,'API_NOT_FOUND');
       }
       if(accounts&&!account&&path!=='/preview'&&!/^\/assets\/[A-Za-z0-9_.-]+$/.test(path)&&path!=='/favicon.svg'){
@@ -192,8 +216,8 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,s
         setTavernContext({user:data.persona?.name||data.before?.player?.name||'',char:source.world.name||'群星共振世界卡',persona:data.persona?personaDescription(data.persona):'',input:data.input||'',history:data.history||[]});
         if(path==='/api/connection'){
           if(!safeString(data.profileId,128)||!data.profileId||!safeString(data.apiBaseUrl,2000))throw modelError(400,'INVALID_MODEL_URL');
-          const url=endpoint(data.apiBaseUrl);if(current.connections.size>=30&&!current.connections.has(data.profileId))throw modelError(400,'TOO_MANY_CONNECTIONS');
-          await relayPolicy.assert(url);accounts?.recordRelay(current.accountId,url,'configured');current.connections.set(data.profileId,{url});json(response,200,{profileId:data.profileId,origin:new URL(url).origin,registered:true});return;
+          const url=endpoint(data.apiBaseUrl);if(!accounts&&current.connections.size>=30&&!current.connections.has(data.profileId))throw modelError(400,'TOO_MANY_CONNECTIONS');
+          await relayPolicy.assert(url);accounts?.recordRelay(current.accountId,url,'configured');current.connections.set(data.profileId,{url},accounts?.loginExpires(accountToken));json(response,200,{profileId:data.profileId,origin:new URL(url).origin,registered:true});return;
         }
         if(path==='/api/models'){
           if(!safeString(data.apiBaseUrl,2000))throw modelError(400,'INVALID_MODEL_URL');if(data.kind!==undefined&&data.kind!=='embedding')throw modelError(400,'INVALID_MODEL_KIND');
@@ -324,19 +348,24 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,s
         }
         if(path==='/api/forum-activity'){
           const selected=await connection(current,data),plan=forumActivityMessages(source,data);
+          const withForumOutput=(error,content)=>{
+            const raw=safeLogText(content.replace(/data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]*/gi,'[图片内容已隐藏]'),[data.key],47000);
+            if(raw.trim())error.raw=raw;
+            return error;
+          };
           const controller=new AbortController(),abort=()=>controller.abort();response.once('close',abort);const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS)]);
           try{for(let attempt=0;attempt<2;attempt++){
             signal.throwIfAborted();
             const messages=attempt===0?plan.messages:[{...plan.messages[0],content:plan.messages[0].content+' 上次输出无法解析。仅输出完整的 JSON 对象，文字简短，正确转义引号与换行，不要尾逗号、代码围栏或说明。'},...plan.messages.slice(1)];
             const upstream=await openCompletion({connection:selected,key:data.key,profile:{...data.profile,maxTokens:Math.max(data.profile.maxTokens,3000)},messages,signal,fetchImpl});let content='',finishReason='';
-            try{for await(const chunk of completionChunks(upstream,{signal,onProgress:stats=>{finishReason=stats.finishReason;}})){content+=chunk;if(content.length>60000)throw Object.assign(modelError(502,'INVALID_FORUM_ACTIVITY_RESULT'),{reason:'FORUM_OUTPUT_TOO_LARGE'});}}
+            try{for await(const chunk of completionChunks(upstream,{signal,onProgress:stats=>{finishReason=stats.finishReason;}})){content+=chunk;if(content.length>60000)throw withForumOutput(Object.assign(modelError(502,'INVALID_FORUM_ACTIVITY_RESULT'),{reason:'FORUM_OUTPUT_TOO_LARGE'}),content);}}
             catch(error){if(signal.aborted||Number.isInteger(error?.status)&&error.status>=400&&error.status<=599&&error?.code)throw error;throw modelError(502,'MODEL_STREAM_INTERRUPTED');}
             if(finishReason==='length')throw modelError(502,'MODEL_OUTPUT_LIMIT');
             if(finishReason==='content_filter')throw modelError(502,'MODEL_REFUSAL');
             signal.throwIfAborted();
             let result;
             try{result=parseForumActivity(content,plan);}
-            catch(error){if(attempt===0&&error?.reason==='FORUM_JSON_INVALID')continue;throw error;}
+            catch(error){if(attempt===0&&error?.reason==='FORUM_JSON_INVALID')continue;throw withForumOutput(error,content);}
             json(response,200,result);break;
           }
           }finally{response.removeListener('close',abort);}return;
@@ -401,7 +430,7 @@ export async function createLocalServer({projectRoot,port=5173,fetchImpl=fetch,s
       json(response,status,{code,...(code==='INCOMPLETE_NPC_PERSONA'&&Array.isArray(failure.missingNpcFields)?{missingNpcFields:failure.missingNpcFields}:{}),...(code==='INCOMPLETE_USER_PERSONA'&&Array.isArray(failure.missingUserFields)?{missingUserFields:failure.missingUserFields}:{}),...completionFailureFields(failure),...(typeof failure.raw==='string'?{raw:failure.raw.slice(0,48000)}:{}),...(code.startsWith('CLOUD_')&&typeof failure.cloudDetail==='string'?{cloudDetail:failure.cloudDetail}:{}),...(code.startsWith('CLOUD_')&&typeof failure.cloudStep==='string'?{cloudStep:failure.cloudStep}:{})});
     }
   }));
-  let accountsClosed=false;const closeAccounts=()=>{if(!accountsClosed){accountsClosed=true;accounts?.close();}};
+  let accountsClosed=false;const closeAccounts=()=>{if(!accountsClosed){accountsClosed=true;confirmations?.close();accounts?.close();}};
   server.once('close',closeAccounts);server.once('error',closeAccounts);
   const closeStickerImages=()=>{void stickerImages.close().catch(()=>{});};server.once('close',closeStickerImages);server.once('error',closeStickerImages);
   // 运行中的实例登记自己的快照：清理旧快照时必须保护正在服务的版本。

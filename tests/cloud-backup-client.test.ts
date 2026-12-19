@@ -12,7 +12,7 @@ function platform({commit=false,oldText='',blockReadback=false}:{commit?:boolean
   expect(String(url)).toMatch(/^https:\/\/gitee\.com\//);expect(init.credentials).toBe('omit');expect(init.mode).toBe('cors');expect(String(url)).not.toContain(config.token);
   if(String(url).endsWith('/user'))return Response.json({login:'tester'});
   if(String(url).includes('/contents/')){
-   if(init.method==='GET'){expect(init.cache).toBe('no-store');if(blockReadback&&writes)throw TypeError('Blocked readback');return stored?Response.json({type:'file',sha:'a'.repeat(40),size:stored.length,content:encode(stored)}):Response.json({},{status:404});}
+   if(init.method==='GET'){expect(init.cache).toBe('no-store');if(blockReadback&&writes)throw TypeError('Blocked readback');return stored?Response.json({type:'file',sha:'a'.repeat(40),size:new TextEncoder().encode(stored).byteLength,content:encode(stored)}):Response.json({},{status:404});}
    writes++;if(commit)stored=decode(new URLSearchParams(init.body).get('content')!);throw TypeError('Failed to fetch');
   }
   return Response.json({private:true,default_branch:'main'});

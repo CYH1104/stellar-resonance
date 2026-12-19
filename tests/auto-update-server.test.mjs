@@ -27,7 +27,7 @@ test('failed builds are not marked deployed; retry survives HEAD already being c
  assert.equal((await f.get('head')).trim(),next);assert.equal((await f.get('last-deployed-main')).trim(),old);
  await f.run();assert.equal(await f.get('calls'),'update\n');
  await rm(join(f.root,'server/.local/fail'));await f.put('auto-update-failed',next+' 1\n');await f.run();assert.equal(await f.get('calls'),'update\nupdate\n');
- assert.equal((await f.get('last-deployed-main')).trim(),next);
+ assert.equal((await f.get('instances/test/last-deployed-main')).trim(),next);assert.equal((await f.get('last-deployed-main')).trim(),old);
 });
 test('polling skips both a manual update and another poller holding a lock',{skip:process.platform!=='linux',timeout:5000},async t=>{
  const f=await fixture(t);await f.put('remote',next+'\n');

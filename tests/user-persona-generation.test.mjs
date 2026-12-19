@@ -12,7 +12,7 @@ import {completeNpcFixture} from './fixtures/npc-persona.ts';
 test('user writing follows the detailed card contract and adapts the guide to player agency',()=>{
  const card={world:'USER_WORLD',characters:[{name:'PRIVATE_NPC_NAME',intro:'PRIVATE_NPC_PROFILE'}]},draft={name:'保留姓名',other:'原有备注'};
  const messages=buildPersonaMessages(card,'成年玩家，外交官',draft),text=JSON.stringify(messages);
- assert.ok(!text.includes('700 characters'));assert.ok(text.includes('4500—7000'));
+ assert.ok(!text.includes('700 characters'));assert.ok(!text.includes('4500—7000'));assert.ok(text.includes('不设默认字数'));
  for(const field of ['spiritName','spiritAppearance','spiritPersonality','spiritAbility','pairingPreference','童年_0_12岁','家庭背景','工作行为','生理反应类','平等与相互尊重','尚未经历','由玩家决定'])assert.ok(text.includes(field),field);
  assert.ok(text.includes('USER_WORLD'));assert.ok(!text.includes('PRIVATE_NPC_PROFILE'));assert.ok(!text.includes('PRIVATE_NPC_NAME'));
  assert.deepEqual(JSON.parse(messages.at(-1).content).current.name,draft.name);

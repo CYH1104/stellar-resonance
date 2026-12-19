@@ -2,6 +2,7 @@ import type {Session} from '../domain/contracts';
 import {terminalAnchor} from '../domain/terminalLedger';
 import {logId,type useFormatErrors} from './useFormatErrors';
 import {safeLogText} from '../domain/logText';
+import type {RunLogSection} from '../domain/runLogSections';
 
 export type TerminalLogs=Pick<ReturnType<typeof useFormatErrors>,'record'>;
 const reported=new WeakSet<object>();
@@ -21,13 +22,15 @@ export function terminalFailure(logs:TerminalLogs|undefined,session:Session,titl
   if(!timeout&&(signal?.aborted||error instanceof Error&&error.name==='AbortError'))return;
   if(error&&typeof error==='object')reported.add(error);
   const detail=error instanceof Error?error.message:typeof error==='string'?error:'操作失败';
-  const meta=error as {httpStatus?:number;backendCode?:string;failureReason?:string}|undefined;
+  const meta=error as {httpStatus?:number;backendCode?:string;failureReason?:string;forumRejectedOutput?:unknown}|undefined;
   const code=meta?.backendCode||(timeout?'TERMINAL_TIMEOUT':'TERMINAL_OPERATION_FAILED');
   const status=meta?.httpStatus?'HTTP '+meta.httpStatus:'';
   const text=safeLogText([[title,status,code].filter(Boolean).join(' · '),timeout?'请求超时':undefined,detail,
    meta?.failureReason&&!detail.includes(meta.failureReason)?'错误类型：'+meta.failureReason:undefined,
    !detail.includes('已等待：')?'耗时：'+((Date.now()-started)/1000).toFixed(1)+' 秒':undefined].filter(Boolean).join('\n'),[],12000);
   const id=callId||logId();
-  void logs.record(text,code,sessionId,turnId,'terminal',{variantId,round:round||undefined,callId:id,sections:[{id:'error-'+id,kind:'errors',title,text}]}).catch(()=>{});
+  const sections:RunLogSection[]=[{id:'error-'+id,kind:'errors',title,text}];
+  if(typeof meta?.forumRejectedOutput==='string'&&meta.forumRejectedOutput.trim())sections.push({id:'model-output-'+id,kind:'modelOutput',title:'模型原始输出（未通过校验）',text:meta.forumRejectedOutput});
+  void logs.record(text,code,sessionId,turnId,'terminal',{variantId,round:round||undefined,callId:id,sections}).catch(()=>{});
  };
 }

@@ -30,7 +30,7 @@ export function validateQuote(value:unknown):asserts value is TerminalQuote {
 }
 export function terminalChatText(m:Pick<TerminalMessage,'text'|'sticker'|'replyTo'>):string {
  const label=m.sticker?'[表情包：'+m.sticker.name+']':'';
- const text=m.sticker?(m.text&&m.text!==label?m.text+'\n'+label:label):m.text;
+ const text=m.sticker?(m.text&&!m.text.includes(label)?m.text+'\n'+label:m.text||label):m.text;
  return m.replyTo?'[回复 '+m.replyTo.name+'：'+m.replyTo.text+']\n'+text:text;
 }
 

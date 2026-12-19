@@ -38,7 +38,8 @@
 #academy-workspace .pt-chat-tool span{font-size:11px}
 #academy-workspace .pt-chat-tool[aria-expanded=true],#academy-workspace .pt-chat-tool[aria-pressed=true]{color:#d5f1ff}
 #academy-workspace .pt .pt-chat-screen .pt-composer .pt-chat-input{width:100%;min-height:72px!important;max-height:120px;line-height:20px!important;font-size:13px!important;padding:4px 2px!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:#e5eef4;overflow-y:auto;flex-shrink:0}
-#academy-workspace .pt .pt-chat-input::placeholder{color:#7597aa}
+#academy-workspace .pt .pt-chat-input::before{color:#97b0be}
+#academy-workspace .pt .pt-message-content .pt-inline-sticker img{width:68px;height:68px}
 #academy-workspace .pt .pt-chat-input:focus-visible{outline:1px solid #8cb4cb66;outline-offset:2px}
 #academy-workspace .pt-send-row{position:relative;display:flex;justify-content:flex-end;min-height:31px;margin-top:9px;flex-shrink:0}
 #academy-workspace .pt-send-buttons{display:flex;align-items:center;border-radius:6px;background:#90c4db;color:#102b3c;overflow:hidden}
@@ -58,8 +59,6 @@
 #academy-workspace .pt .pt-chat-options button{font-size:11px!important;padding:5px 8px!important}
 #academy-workspace .pt-composer .pt-reply-draft{margin:0 0 6px;border-left:2px solid #8eb8c5;border-radius:4px;padding:5px 8px;flex-shrink:0}
 #academy-workspace .pt .pt-reply-draft button{min-width:28px;min-height:28px;padding:0!important;border:0!important;background:transparent!important}
-#academy-workspace .pt-composer .pt-selected-sticker{padding:4px 0;flex-shrink:0}
-#academy-workspace .pt-composer .pt-selected-sticker img{width:60px;height:60px}
 #academy-workspace .pt-chat-window .pt-dock{margin:0;border-radius:0;background:#0e2434;padding:5px 4px 0}
 #academy-workspace .pt-chat-window .pt-home-indicator{width:95px;margin:4px auto 7px}
 @media(max-height:600px){#academy-workspace .pt .pt-chat-screen .pt-composer .pt-chat-input{min-height:42px!important;max-height:70px}#academy-workspace .pt-chat-screen .pt-chat-identity{min-height:54px!important}#academy-workspace .pt-chat-tools{min-height:36px!important}}

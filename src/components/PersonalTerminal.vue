@@ -9,7 +9,8 @@ import type {ViewModel} from '../app/useWorkspace';
 import {usePersonalTerminal} from '../app/usePersonalTerminal';
 import {terminalMessageState} from '../app/terminalMessageState';
 import {terminalMessageBubbles} from '../app/terminalMessageBubbles';
-import {terminalMentionParts,shouldSendTerminalKey} from '../app/terminalChatPresentation';
+import ChatMessageText from './ChatMessageText.vue';
+import {shouldSendTerminalKey} from '../app/terminalChatPresentation';
 import {resetMajorCharacterImages} from '../app/localCharacterImages';
 import {nicknameImage,saveNicknameImage} from '../app/localNicknameImages';
 import NicknameImageSettings from './NicknameImageSettings.vue';
@@ -22,6 +23,9 @@ import type {TerminalSticker} from '../domain/terminalChat';
 import CharacterImageEditor from './CharacterImageEditor.vue';
 import {majorCharacter} from '../domain/characterImages';
 import {contactCharacterId} from '../app/contactCharacter';
+import InlineComposer from './InlineComposer.vue';
+import {availableStickers as allStickers} from '../domain/terminalChat';
+import {stickerParts,stickerLabel} from '../domain/inlineStickers';
 import AutoTextarea from './AutoTextarea.vue';
 import {targetActors,groupOwner,groupMemberIds,groupNeedsManagement,groupManagementReady,kingParticipants,type KingRound} from '../domain/personalTerminal';
 import {divinationPositions,suitName,suitGlyph,type TerminalDivination} from '../domain/divination';
@@ -62,7 +66,10 @@ const homeAvatarFailed=ref(false);
 watch(avatarDisplay,()=>{homeAvatarFailed.value=false;});
 const feed=ref<HTMLElement>(),avatarInput=ref<HTMLInputElement>();
 const composer=ref<HTMLElement>(),stickerPanel=ref(false),stickerImport=ref(''),stickerManaging=ref(false),previewSticker=ref<TerminalSticker>();
-function selectSticker(sticker:TerminalSticker){u.selectedSticker=sticker;closeChatPanels();focusComposer();}
+const chatInput=ref<InstanceType<typeof InlineComposer>>();
+const chatLibrary=computed(()=>allStickers(props.w.savedStickers));
+function selectSticker(item:TerminalSticker|string){chatInput.value?.insert(item);closeChatPanels();}
+function mixed(text:string,sticker?:TerminalSticker){return !!sticker&&text!==stickerLabel(sticker)&&text.includes(stickerLabel(sticker));}
 function openStickerManager(){closeChatPanels();stickerPanel.value=true;stickerManaging.value=true;}
 const mentionPanel=ref(false),mentionSearch=ref(''),morePanel=ref(false),sendMenu=ref(false),sendWithEnter=ref(false);
 function closeChatPanels(){stickerPanel.value=false;stickerManaging.value=false;mentionPanel.value=false;morePanel.value=false;sendMenu.value=false;}
@@ -71,20 +78,24 @@ function toggleChatPanel(kind:'stickers'|'mentions'|'more'|'send'){
  if(kind==='mentions')mentionSearch.value='';
 }
 function toggleChatHistory(){closeChatPanels();searchMessages.value=!searchMessages.value;chatSearch.value='';u.historyPage=0;}
-function chatKeydown(event:KeyboardEvent){if(shouldSendTerminalKey(event,sendWithEnter.value)){event.preventDefault();if(!u.working&&(u.draft.trim()||u.selectedSticker))void u.sendChat();}}
+function chatKeydown(event:KeyboardEvent){if(shouldSendTerminalKey(event,sendWithEnter.value)){event.preventDefault();if(!u.working&&(u.chatDraft.trim()||u.selectedSticker))void u.sendChat();}}
 const mentionCandidates=computed(()=>members.value.filter(id=>id!=='player'&&u.name(id).includes(mentionSearch.value)));
 const mentionNames=computed(()=>u.conversation?.group?members.value.map(id=>u.name(id)):[]);
-function mentionParts(text:string){return terminalMentionParts(text,mentionNames.value);}
 const bubbleMenu=ref<{id:string;x:number;y:number}>();let pressTimer:ReturnType<typeof setTimeout>|undefined;let pressStart={x:0,y:0};
-function focusComposer(){void nextTick(()=>composer.value?.querySelector('textarea')?.focus());}
+function focusComposer(){void nextTick(()=>chatInput.value?.focus());}
 function mentionActor(id:string){u.mention(id);closeChatPanels();focusComposer();}
 function openBubbleMenu(event:MouseEvent|PointerEvent|KeyboardEvent,id:string){
  stopPress();if(!props.active||u.page!=='chat')return;
  const rect=(event.currentTarget as HTMLElement|null)?.getBoundingClientRect();
  const x='clientX' in event?event.clientX:rect?.left||24,y='clientY' in event?event.clientY:rect?.bottom||100;
+ const i=(event.target as HTMLElement)?.closest?.<HTMLElement>('[data-piece]')?.dataset.piece;
+ const message=u.messages.find(m=>m.id===id);
+ const part=message&&i!==undefined?stickerParts(message.text,message.sticker,chatLibrary.value)[Number(i)]:undefined;
+ pressedSticker.value=typeof part==='object'?part:undefined;
  bubbleMenu.value={id,x,y};
 }
-const bubbleSticker=computed(()=>u.messages.find(m=>m.id===bubbleMenu.value?.id)?.sticker);
+const pressedSticker=ref<TerminalSticker>();
+const bubbleSticker=computed(()=>pressedSticker.value||u.messages.find(m=>m.id===bubbleMenu.value?.id)?.sticker);
 function stopPress(){clearTimeout(pressTimer);pressTimer=undefined;}
 function pressBubble(event:PointerEvent,id:string){stopPress();if(event.pointerType==='mouse'||!event.isPrimary||event.button!==0)return;pressStart={x:event.clientX,y:event.clientY};pressTimer=setTimeout(()=>openBubbleMenu(event,id),500);}
 function movePress(event:PointerEvent){if(Math.hypot(event.clientX-pressStart.x,event.clientY-pressStart.y)>10)stopPress();}
@@ -215,7 +226,7 @@ const weekNames=['周一','周二','周三','周四','周五','周六','周日']
    <input v-if="searchMessages" v-model="chatSearch" aria-label="搜索聊天记录" placeholder="搜索聊天记录">
    <button v-if="u.conversation.announcement" type="button" class="pt-announcement pt-announcement-toggle" :aria-expanded="announcementOpen" @click="announcementOpen=!announcementOpen"><span :class="{collapsed:!announcementOpen}">群公告：{{u.conversation.announcement}}</span><small>{{announcementOpen?'收起':'展开'}}</small></button>
    <div class="pt-pagination" v-if="searchedMessages.length>20"><button type="button" :disabled="(u.historyPage+1)*20>=searchedMessages.length" @click="u.historyPage++">更早记录</button><small>第 {{u.historyPage+1}} 页 · 共 {{searchedMessages.length}} 条</small><button type="button" :disabled="u.historyPage===0" @click="u.historyPage--">较新记录</button></div>
-   <div ref="feed" class="pt-chat-feed" role="log" aria-label="终端聊天消息"><div v-if="emptyMessageState" class="pt-empty"><p>{{emptyMessageState.stored?'已有记录暂未显示。':'从一句问候开始。'}}</p><details class="pt-message-state"><summary>查看消息状态</summary><p>已保存 {{emptyMessageState.stored}} 条 · 重新核对可显示 {{emptyMessageState.visible}} 条</p><p>归档 {{emptyMessageState.archived}} 条 · 剧情绑定变化 {{emptyMessageState.anchorChanged}} 条 · 行动来源变化 {{emptyMessageState.sourceChanged}} 条</p></details></div><article v-for="m in messageBubbles" :key="m.bubbleKey" class="pt-message" :class="{mine:m.sender==='player'}"><button type="button" class="pt-avatar pt-mention-avatar" :aria-label="u.conversation?.group&&m.sender!=='player'?'@'+(m.displayName||u.name(m.sender)):'角色头像'" @click="mentionActor(m.sender)"><img v-if="m.sender==='player'&&avatarDisplay" :src="avatarDisplay" :style="displayAvatarStyle" alt="我的头像"><CharacterAvatar v-else :w="w" :id="m.sender" :nickname="m.displayName||u.name(m.sender)"/></button><div><small v-if="u.conversation.group&&m.sender!=='player'" class="pt-sender">{{m.displayName||u.name(m.sender)}}</small><div class="pt-message-content" tabindex="0" aria-label="聊天消息，右键或长按回复" @contextmenu.prevent="openBubbleMenu($event,m.id)" @pointerdown="pressBubble($event,m.id)" @pointermove="movePress" @pointerup="stopPress" @pointercancel="stopPress" @pointerleave="stopPress" @keydown.shift.f10.prevent="openBubbleMenu($event,m.id)"><TerminalStickerImage v-if="m.sticker" :sticker="m.sticker"/><div v-if="(!m.sticker||m.text&&m.text!=='[表情包：'+m.sticker.name+']')||m.replyTo" class="pt-bubble"><p v-if="!m.sticker||m.text&&m.text!=='[表情包：'+m.sticker.name+']'"><span v-for="(part,i) in mentionParts(m.text)" :key="i" :class="{'pt-mention':part.mention}">{{part.text}}</span></p><blockquote v-if="m.replyTo" class="pt-quote"><b>{{m.replyTo.name}}</b><span>{{m.replyTo.text}}</span></blockquote></div></div><time>{{m.source?'剧情记录':messageTime(m.at)}}{{m.sender==='player'?' · 已发送':''}}</time></div></article></div>
+   <div ref="feed" class="pt-chat-feed" role="log" aria-label="终端聊天消息"><div v-if="emptyMessageState" class="pt-empty"><p>{{emptyMessageState.stored?'已有记录暂未显示。':'从一句问候开始。'}}</p><details class="pt-message-state"><summary>查看消息状态</summary><p>已保存 {{emptyMessageState.stored}} 条 · 重新核对可显示 {{emptyMessageState.visible}} 条</p><p>归档 {{emptyMessageState.archived}} 条 · 剧情绑定变化 {{emptyMessageState.anchorChanged}} 条 · 行动来源变化 {{emptyMessageState.sourceChanged}} 条</p></details></div><article v-for="m in messageBubbles" :key="m.bubbleKey" class="pt-message" :class="{mine:m.sender==='player'}"><button type="button" class="pt-avatar pt-mention-avatar" :aria-label="u.conversation?.group&&m.sender!=='player'?'@'+(m.displayName||u.name(m.sender)):'角色头像'" @click="mentionActor(m.sender)"><img v-if="m.sender==='player'&&avatarDisplay" :src="avatarDisplay" :style="displayAvatarStyle" alt="我的头像"><CharacterAvatar v-else :w="w" :id="m.sender" :nickname="m.displayName||u.name(m.sender)"/></button><div><small v-if="u.conversation.group&&m.sender!=='player'" class="pt-sender">{{m.displayName||u.name(m.sender)}}</small><div class="pt-message-content" tabindex="0" aria-label="聊天消息，右键或长按回复" @contextmenu.prevent="openBubbleMenu($event,m.id)" @pointerdown="pressBubble($event,m.id)" @pointermove="movePress" @pointerup="stopPress" @pointercancel="stopPress" @pointerleave="stopPress" @keydown.shift.f10.prevent="openBubbleMenu($event,m.id)"><TerminalStickerImage v-if="m.sticker&&!mixed(m.text,m.sticker)" :sticker="m.sticker"/><div v-if="(!m.sticker||m.text&&m.text!=='[表情包：'+m.sticker.name+']')||m.replyTo" class="pt-bubble"><ChatMessageText v-if="!m.sticker||m.text&&m.text!==stickerLabel(m.sticker)" :text="m.text" :sticker="mixed(m.text,m.sticker)?m.sticker:undefined" :library="chatLibrary" :names="mentionNames" :private-chat="!u.conversation.group" @preview="previewSticker=$event"/><blockquote v-if="m.replyTo" class="pt-quote"><b>{{m.replyTo.name}}</b><span>{{m.replyTo.text}}</span></blockquote></div></div><time>{{m.source?'剧情记录':messageTime(m.at)}}{{m.sender==='player'?' · 已发送':''}}</time></div></article></div>
    <button v-if="u.messages.at(-1)?.sender==='player'" type="button" class="pt-link" :disabled="u.working" @click="u.sendChat(true)">重试角色回复</button>
    <TerminalChatOverlay v-if="bubbleMenu" label="消息操作" :point="bubbleMenu" @close="bubbleMenu=undefined"><div role="menu" aria-label="消息操作"><button type="button" class="pt-popup-action" role="menuitem" @click="replyBubble">回复这条消息</button><button v-if="bubbleSticker" type="button" class="pt-popup-action" role="menuitem" @click="previewSticker=bubbleSticker;bubbleMenu=undefined">查看表情大图</button><button type="button" class="pt-popup-action" role="menuitem" @click="bubbleMenu=undefined">取消</button></div></TerminalChatOverlay>
    <TerminalChatOverlay v-if="previewSticker" label="表情包大图预览" @close="previewSticker=undefined"><header class="pt-sticker-preview-header"><strong>{{previewSticker.name}}</strong><button type="button" class="pt-popup-action pt-sticker-preview-close" aria-label="关闭表情包预览" @click="previewSticker=undefined">×</button></header><div class="pt-sticker-preview-image"><TerminalStickerImage :sticker="previewSticker"/></div></TerminalChatOverlay>
@@ -229,11 +240,10 @@ const weekNames=['周一','周二','周三','周四','周五','周六','周日']
     <div v-if="mentionPanel" class="pt-mention-picker" aria-label="选择要提及的群成员"><input v-model="mentionSearch" aria-label="搜索群成员" placeholder="搜索群成员"><button v-for="id in mentionCandidates" :key="id" type="button" :aria-label="'提及'+u.name(id)" @click="mentionActor(id)"><span class="pt-avatar"><TerminalActorAvatar :w="w" :id="id"/></span>{{u.name(id)}}</button><small v-if="!mentionCandidates.length">没有匹配的群成员</small></div>
     <div v-if="morePanel" class="pt-chat-options"><button type="button" @click="openStickerManager">导入 / 管理表情包</button><button type="button" @click="closeChatPanels();u.conversation.group?groupInfo():profile(u.conversation.members[0])">{{u.conversation.group?'群资料':'好友资料'}}</button></div>
    <div v-if="u.replyTo" class="pt-reply-draft"><span>回复 {{u.replyTo.name}}：{{u.replyTo.text}}</span><button type="button" aria-label="取消引用回复" @click="u.replyTo=undefined">×</button></div>
-   <div v-if="u.selectedSticker" class="pt-selected-sticker"><TerminalStickerImage :sticker="u.selectedSticker"/><button type="button" @click="u.selectedSticker=undefined">取消表情包</button></div>
-   <TerminalStickerPicker v-if="stickerPanel" :stickers="w.savedStickers" :busy="u.working" v-model:import-text="stickerImport" v-model:managing="stickerManaging" @select="selectSticker" @preview="previewSticker=$event" @emoji="u.draft+=$event" @import="importStickerList" @remove="u.removeSticker" @remove-many="u.removeStickers"/>
+   <TerminalStickerPicker v-if="stickerPanel" :stickers="w.savedStickers" :busy="u.working" v-model:import-text="stickerImport" v-model:managing="stickerManaging" @select="selectSticker" @preview="previewSticker=$event" @emoji="selectSticker" @import="importStickerList" @remove="u.removeSticker" @remove-many="u.removeStickers"/>
 
-    <AutoTextarea v-model="u.draft" class="pt-chat-input" aria-label="终端消息" :placeholder="u.selectedSticker?'可以加一句话或直接发送表情包':u.conversation.group?'输入消息，或 @ 群成员…':'输入消息…'" :maxlength="u.replyTo?1500:2000" rows="3" @keydown="chatKeydown"/>
-    <div class="pt-send-row"><div v-if="sendMenu" class="pt-send-menu" role="group" aria-label="发送快捷键"><button type="button" :aria-pressed="sendWithEnter" @click="sendWithEnter=true;sendMenu=false">Enter 发送，Shift+Enter 换行</button><button type="button" :aria-pressed="!sendWithEnter" @click="sendWithEnter=false;sendMenu=false">Ctrl / ⌘ + Enter 发送</button></div><div class="pt-send-buttons"><button type="submit" class="pt-send-main" :disabled="u.working||!u.draft.trim()&&!u.selectedSticker">发送</button><button type="button" class="pt-send-options" aria-label="发送方式" :aria-expanded="sendMenu" @click="toggleChatPanel('send')"><TerminalIcon name="down"/></button></div></div>
+    <InlineComposer ref="chatInput" :model-value="{text:u.chatDraft,sticker:u.selectedSticker}" :stickers="w.savedStickers" class="pt-chat-input" label="终端消息" :placeholder="u.conversation.group?'输入消息，或 @ 群成员…':'输入消息…'" :maxlength="u.replyTo?1500:2000" @update:model-value="u.chatDraft=$event.text;u.selectedSticker=$event.sticker" @keydown="chatKeydown"/>
+    <div class="pt-send-row"><div v-if="sendMenu" class="pt-send-menu" role="group" aria-label="发送快捷键"><button type="button" :aria-pressed="sendWithEnter" @click="sendWithEnter=true;sendMenu=false">Enter 发送，Shift+Enter 换行</button><button type="button" :aria-pressed="!sendWithEnter" @click="sendWithEnter=false;sendMenu=false">Ctrl / ⌘ + Enter 发送</button></div><div class="pt-send-buttons"><button type="submit" class="pt-send-main" :disabled="u.working||!u.chatDraft.trim()&&!u.selectedSticker">发送</button><button type="button" class="pt-send-options" aria-label="发送方式" :aria-expanded="sendMenu" @click="toggleChatPanel('send')"><TerminalIcon name="down"/></button></div></div>
    </form>
   </template>
   <template v-else-if="u.page==='friends'"><TerminalFriendList :w="w" :u="u" @profile="profile"/></template>
@@ -338,8 +348,6 @@ const weekNames=['周一','周二','周三','周四','周五','周六','周日']
 #academy-workspace .pt-bubble{touch-action:pan-y;min-width:0}
 #academy-workspace .pt-reply-draft{display:flex;gap:8px;align-items:center;font-size:12px;padding:6px 10px;background:#ffffff0b}
 #academy-workspace .pt-reply-draft span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1;min-width:0}
-#academy-workspace .pt-selected-sticker{display:flex;align-items:center;gap:12px;padding:6px}
-#academy-workspace .pt-selected-sticker img{width:60px;height:60px}
 #academy-workspace .pt-quick-emoji{display:flex;flex-wrap:wrap;gap:3px}
 #academy-workspace .pt .pt-sticker-toggle{font-size:22px;padding:0 8px!important;flex:0 0 34px}
 #academy-workspace .pt-composer textarea{min-width:0}

@@ -15,7 +15,7 @@ for(const provider of ['github','gitee']){
    if(p==='/repos/tester/backups')return repo?Response.json(repo):Response.json({},{status:404});
    if(p==='/repos/tester/backups/contents/stellar-workspace-backup.json')return Response.json({},{status:404});
    assert.ok(p.startsWith('/repos/tester/backups/contents/stellar-backups'));
-   if(options.method==='GET'){if(p.endsWith('/stellar-backups'))return Response.json(stored?[{type:'file',name:'测试.json',sha:'a'.repeat(40),size:100}]:[]);return stored?Response.json({type:'file',size:100,content:stored,sha:'a'.repeat(40)}):Response.json({},{status:404});}
+   if(options.method==='GET'){if(p.endsWith('/stellar-backups'))return Response.json(stored?[{type:'file',name:'测试.json',sha:'a'.repeat(40),size:100}]:[]);return stored?Response.json({type:'file',size:Buffer.byteLength(stored,'base64'),content:stored,sha:'a'.repeat(40)}):Response.json({},{status:404});}
    assert.equal(options.method,provider==='github'||stored?'PUT':'POST');if(provider==='gitee')assert.match(options.headers['Content-Type'],/^application\/x-www-form-urlencoded/);assert.deepEqual(JSON.parse(Buffer.from(body.content,'base64').toString('utf8')),JSON.parse(text));stored=body.content;return Response.json({content:{sha:'b'.repeat(40)}});
   };
   const api=createCloudBackup(fake),base={provider,token:'user-supplied-test-token',repository:'backups'};
@@ -47,7 +47,7 @@ test('gitee creates root backup in an uninitialized repository without guessing 
  if(path==='/api/v5/repos/tester/backups')return Response.json({private:true,default_branch:null});
  if(path.endsWith('/contents/stellar-backups'))return Response.json({},{status:404});
  assert.ok(path.endsWith('/contents/stellar-workspace-backup.json'));
- if(options.method==='GET')return stored?Response.json({type:'file',name:'stellar-workspace-backup.json',size:stored.length,sha:'a'.repeat(40),content:stored}):Response.json({message:'File'},{status:404});
+ if(options.method==='GET')return stored?Response.json({type:'file',name:'stellar-workspace-backup.json',size:Buffer.byteLength(stored,'base64'),sha:'a'.repeat(40),content:stored}):Response.json({message:'File'},{status:404});
  const body=Object.fromEntries(new URLSearchParams(options.body));assert.equal(body.access_token,'synthetic');assert.equal(body.branch,undefined);assert.equal(options.method,stored?'PUT':'POST');if(stored)assert.equal(body.sha,'a'.repeat(40));stored=body.content;puts++;return Response.json({});
  });const base={provider:'gitee',repository:'backups',token:'synthetic'};
  await api({...base,action:'upload',file:'stellar-workspace-backup.json',text});await api({...base,action:'upload',file:'stellar-workspace-backup.json',text});assert.equal(puts,2);assert.equal((await api({...base,action:'list'})).files.length,1);assert.deepEqual(JSON.parse((await api({...base,action:'download',file:'stellar-workspace-backup.json'})).text),JSON.parse(text));

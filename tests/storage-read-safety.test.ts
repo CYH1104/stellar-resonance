@@ -16,6 +16,6 @@ it('an initialized database with missing records cannot become a new empty works
 
 it.each(['version','field'] as const)('future werewolf board %s cannot turn a failed read into an empty overwrite',async mode=>{
  const {setupV4}=await import('./helpers/werewolfV4Scenario');const {emptyTerminal}=await import('../src/domain/personalTerminal');const {name,repo,s,snapshot}=await setup();s.terminal=emptyTerminal();s.terminal.werewolfGames=[setupV4(16)];s.memories=[{id:'protected',kind:'note',text:'旧的角色记忆不能丢失',createdAt:'2026-12-01T01:00:00Z'}];await repo.write(snapshot);await repo.read();
- await mutate(name,store=>{const key=rowKey('terminal',s.id),q=store.get(key);q.onsuccess=()=>{const row=JSON.parse(q.result);if(mode==='version')row.value.werewolfGames[0].board.version=2;else row.value.werewolfGames[0].board.future='must-preserve';store.put(JSON.stringify(row),key);};});
+ await mutate(name,store=>{const key=rowKey('terminal',s.id),q=store.get(key);q.onsuccess=()=>{const row=JSON.parse(q.result);if(mode==='version')row.value.werewolfGames[0].board.version=3;else row.value.werewolfGames[0].board.future='must-preserve';store.put(JSON.stringify(row),key);};});
  const before=await rows(name);await expect(repo.read()).rejects.toThrow();await expect(repo.write({version:1,preferences:defaults(),sessions:[]})).rejects.toThrow();await expect(repo.writeConfiguration(defaults(),{version:1,remember:false,keys:{},confirmed:{}})).rejects.toThrow();expect(await rows(name)).toEqual(before);
 });

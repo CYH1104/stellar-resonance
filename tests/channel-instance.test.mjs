@@ -14,6 +14,7 @@ import {createReleaseSnapshot,prepareRelease,readReleaseSnapshot} from '../serve
 import {instanceDescriptor,resolveInstanceName} from '../server/channel.mjs';
 
 const root=resolve(import.meta.dirname,'..');
+await mkdir(resolve('.integration'),{recursive:true});
 const fixture=await mkdtemp(resolve('.integration','channel-instance-'));
 const card=JSON.parse(await readFile(resolve(root,'server/example/feature-demo.json'),'utf8'));
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -22,7 +23,7 @@ const projectId=hash(root),fixtureProjectId=hash(fixture).slice(0,16);
 await mkdir(resolve(fixture,'dist/assets'),{recursive:true});
 await writeFile(resolve(fixture,'dist/index.html'),'<!doctype html><html><head></head><body>academy-shell</body></html>');
 await writeFile(resolve(fixture,'dist/assets/probe.js'),'stable-original');
-await writeFile(resolve(fixture,'星穹游戏终端 (1).html'),'<html><head><script>window.academy=1;</script></head><body>terminal-shell</body></html>');
+await writeFile(resolve(fixture,'星穹游戏终端 (1).html'),'<html><head><script>const SPLASH_CHARACTERS = window.__ACADEMY_PUBLIC_CARDS__;window.academy=1;</script></head><body>terminal-shell</body></html>');
 await mkdir(resolve(fixture,'server/auth-ui'),{recursive:true});
 for(const file of ['login.html','manage.html','editor-login.html'])await writeFile(resolve(fixture,'server/auth-ui',file),'<!doctype html><html><body>auth</body></html>');
 await mkdir(resolve(fixture,'server/editor-ui'),{recursive:true});
@@ -44,7 +45,7 @@ test('a running instance keeps serving its own snapshot while the shared build i
   const stable=await service('stable',stableRelease),tested=await service('test',testRelease);
   try{
     const asset=async base=>(await fetch(base+'/assets/probe.js')).text();
-    const terminal=async base=>hash(await (await fetch(base+'/terminal')).text());
+    const terminal=async base=>{const response=await fetch(base+'/terminal');assert.equal(response.status,200);return hash(await response.text());};
     const health=async base=>await (await fetch(base+'/api/health')).json();
     const stableBefore={asset:await asset(stable.base),terminal:await terminal(stable.base),health:await health(stable.base)};
     assert.equal(stableBefore.asset,'stable-original');
@@ -52,7 +53,7 @@ test('a running instance keeps serving its own snapshot while the shared build i
 
     // 模拟更新测试实例：共享工作树重新构建，dist 与终端页都被替换，测试实例重新固定快照。
     await writeFile(resolve(fixture,'dist/assets/probe.js'),'test-update');
-    await writeFile(resolve(fixture,'星穹游戏终端 (1).html'),'<html><head><script>window.academy=2;</script></head><body>terminal-test-update</body></html>');
+    await writeFile(resolve(fixture,'星穹游戏终端 (1).html'),'<html><head><script>const SPLASH_CHARACTERS = window.__ACADEMY_PUBLIC_CARDS__;window.academy=2;</script></head><body>terminal-test-update</body></html>');
     const rebuilt=await createReleaseSnapshot(fixture,'test');
     assert.notEqual(rebuilt.buildId,testRelease.buildId,'a rebuilt tree must produce a new snapshot id');
     const testedAgain=await service('test',rebuilt);

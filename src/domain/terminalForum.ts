@@ -80,7 +80,7 @@ const text=(v:unknown,max:number,empty=false):v is string=>typeof v==='string'&&
 export function validateTerminalForum(s:Session){
  const f=s.terminalForum;if(f===undefined)return;
  if(!object(f)||Object.keys(f).some(k=>!['version','posts','rounds','unread'].includes(k))||f.version!==1||!Array.isArray(f.posts)||f.posts.length>10000||!Array.isArray(f.rounds)||f.rounds.length>10000||f.rounds.some(x=>!text(x,500))||!Number.isSafeInteger(f.unread)||f.unread<0)throw Error('终端论坛记录格式不正确或版本过新');
- const keys=new Set<string>();
+ const keys=new Map<string,number>();
  for(const [index,p] of f.posts.entries()){
   const fail=(reason:string):never=>{
    const error=Error(`终端论坛帖子格式不正确（第${index+1}条，${reason}）`);
@@ -88,20 +88,57 @@ export function validateTerminalForum(s:Session){
    if(round>=0)Object.assign(error,{turnId:p.anchor.turnId,variantId:p.anchor.variantId,round:round+1});
    throw error;
   };
-  if(!object(p))fail('帖子缺失');
-  if(Object.keys(p).some(k=>!['id','sourceKey','authorId','authorName','content','topic','type','time','sticker','photos','comments','createdAt','anchor'].includes(k)))fail('含未知字段');
-  if(!text(p.id,128))fail('帖子编号');
-  if(!text(p.sourceKey,500)||!p.sourceKey.startsWith('forum/')||keys.has(p.sourceKey))fail('来源编号无效或重复');
-  if(!text(p.authorName,80)||p.authorId!==undefined&&!text(p.authorId,128))fail('作者信息');
-  if(!p.sticker&&(p.content===undefined||typeof p.content==='string'&&!p.content.trim()))fail('缺少正文和表情包');
-  if(!text(p.content,3200,!!p.sticker))fail('正文格式或长度');
-  if(!text(p.createdAt,100,true))fail('创建时间');
-  if(p.topic!==undefined&&!text(p.topic,200))fail('话题');
-  if(p.type!==undefined&&!text(p.type,80))fail('类型');
-  if(p.time!==undefined&&!text(p.time,100))fail('显示时间');
-  keys.add(p.sourceKey);if(p.sticker!==undefined)cleanSticker(p.sticker);if(p.photos!==undefined)cleanForumPhotos(p.photos);
-  const a=p.anchor;if(!object(a)||Object.keys(a).some(k=>!['key','turnId','variantId','path'].includes(k))||!text(a.key,500)||!text(a.turnId,128,true)||!text(a.variantId,128,true)||!Array.isArray(a.path)||a.path.length!==1||a.path.some(v=>!text(v,500)))throw Error('终端论坛来源不正确');
-  if(p.comments!==undefined){if(!Array.isArray(p.comments)||p.comments.length>100)throw Error('终端论坛评论格式不正确');for(const c of p.comments){if(!object(c)||Object.keys(c).some(k=>!['id','authorId','authorName','content','sticker'].includes(k))||!text(c.id,128)||!text(c.authorName,80)||!text(c.content,1200,!!c.sticker)||c.authorId!==undefined&&!text(c.authorId,128))throw Error('终端论坛评论格式不正确');if(c.sticker!==undefined)cleanSticker(c.sticker);}}
+  const field=(value:unknown,label:string,max:number,empty=false)=>{
+   if(value===undefined)fail(label+'缺失');
+   if(typeof value!=='string')return fail(label+'应为文本，实际为'+(value===null?'空值':Array.isArray(value)?'数组':typeof value));
+   if(value.length>max)fail(label+'长度 '+value.length+'，最多 '+max);
+   if(!empty&&!value.trim())fail(label+'不能为空');
+  };
+  const known=(row:object,allowed:string[],label:string)=>{
+   const extra=Object.keys(row).find(k=>!allowed.includes(k));
+   if(extra!==undefined)fail(label+'含不支持的字段 '+extra.replace(/[^a-zA-Z0-9_\-]/g,'?').slice(0,40));
+  };
+  const media=(label:string,validate:()=>unknown)=>{
+   try{validate();}catch(e){fail(label+'，'+(e instanceof Error?e.message:'数据无效'));}
+  };
+  if(!object(p))fail('帖子缺失或不是对象');
+  known(p,['id','sourceKey','authorId','authorName','content','topic','type','time','sticker','photos','comments','createdAt','anchor'],'帖子');
+  field(p.id,'帖子编号（id）',128);
+  field(p.sourceKey,'来源编号（sourceKey）',500);
+  if(!p.sourceKey.startsWith('forum/'))fail('来源编号（sourceKey）必须以 forum/ 开头');
+  if(keys.has(p.sourceKey))fail('来源编号（sourceKey）与第'+keys.get(p.sourceKey)+'条重复');
+  keys.set(p.sourceKey,index+1);
+  field(p.authorName,'作者名（authorName）',80);
+  if(p.authorId!==undefined)field(p.authorId,'作者编号（authorId）',128);
+  field(p.content,'正文（content）',3200,!!p.sticker);
+  field(p.createdAt,'创建时间（createdAt）',100,true);
+  if(p.topic!==undefined)field(p.topic,'话题（topic）',200);
+  if(p.type!==undefined)field(p.type,'类型（type）',80);
+  if(p.time!==undefined)field(p.time,'显示时间（time）',100);
+  if(p.sticker!==undefined)media('表情（sticker）',()=>cleanSticker(p.sticker));
+  if(p.photos!==undefined)media('配图（photos）',()=>cleanForumPhotos(p.photos));
+  const a=p.anchor;
+  if(!object(a))fail('剧情来源（anchor）缺失或不是对象');
+  known(a,['key','turnId','variantId','path'],'剧情来源');
+  field(a.key,'剧情来源（anchor.key）',500);
+  field(a.turnId,'楼层编号（anchor.turnId）',128,true);
+  field(a.variantId,'分支编号（anchor.variantId）',128,true);
+  if(!Array.isArray(a.path)||a.path.length!==1)fail('来源路径（anchor.path）应恰有一项');
+  field(a.path[0],'来源路径（anchor.path）',500);
+  if(p.comments!==undefined){
+   if(!Array.isArray(p.comments))fail('评论（comments）应为列表');
+   if(p.comments.length>100)fail('评论共 '+p.comments.length+' 条，最多 100 条');
+   for(const [i,c] of p.comments.entries()){
+    const label='第'+(i+1)+'条评论';
+    if(!object(c))fail(label+'缺失或不是对象');
+    known(c,['id','authorId','authorName','content','sticker'],label);
+    field(c.id,label+'的编号（id）',128);
+    field(c.authorName,label+'的作者名（authorName）',80);
+    field(c.content,label+'的正文（content）',1200,!!c.sticker);
+    if(c.authorId!==undefined)field(c.authorId,label+'的作者编号（authorId）',128);
+    if(c.sticker!==undefined)media(label+'的表情（sticker）',()=>cleanSticker(c.sticker));
+   }
+  }
  }
 }
 /** Stage a complete batch before changing the save; arbitrary author or target objects are rejected. */

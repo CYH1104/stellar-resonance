@@ -21,7 +21,7 @@
 #academy-workspace .pt .pt-forum-app .forum-comment-main{min-width:0;flex:1}
 #academy-workspace .pt .pt-forum-app .forum-comment-main>strong{display:block;font-weight:500;font-size:12px;line-height:1.6;color:#9dc7de;margin-bottom:5px}
 #academy-workspace .pt .pt-forum-app .forum-comment .forum-media{font-size:13px;line-height:1.8;font-weight:400;color:#cedde6}
-#academy-workspace .pt .pt-forum-app .forum-comment .forum-media img{max-width:90px;max-height:100px;margin:10px 0 2px}
+#academy-workspace .pt .pt-forum-app .forum-comment .forum-media .forum-sent-stickers img{max-width:min(90px,100%);max-height:90px;margin:0}
 #academy-workspace .pt .pt-forum-app .forum-composer label{font-size:11px;font-weight:400;color:#93afc1;line-height:1.7}
 #academy-workspace .pt .pt-forum-app .forum-composer textarea{font-size:13px!important;font-weight:400!important;line-height:1.65!important;padding:11px 12px!important;margin-top:6px;min-height:64px;border:1px solid #789bae44!important;background:#102b3c88!important;border-radius:10px!important}
 #academy-workspace .pt .pt-forum-app .forum-compose-tools{align-items:center;margin-top:9px}

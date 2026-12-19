@@ -12,7 +12,7 @@ const identity=()=>props.w.active?forumAuthorId(props.w.active,props.row,props.w
 <template><div class="forum-comment" :class="{'forum-nested-comment':nested}" :data-comment-id="row.id">
  <ForumActorAvatar v-if="!nested" :w="w" :id="identity()||row.authorId" :name="row.authorName"/>
  <div class="forum-comment-main"><div class="forum-comment-by"><ForumActorAvatar v-if="nested" class="forum-reply-avatar" :w="w" :id="identity()||row.authorId" :name="row.authorName"/><strong>{{name(row)}}</strong><span v-if="nested&&target"> 回复 <strong>{{name(target)}}</strong></span></div>
-  <ForumMedia :text="row.text" :sticker="row.sticker" comment/>
+  <ForumMedia :text="row.text" :stickers="w.savedStickers" :sticker="row.sticker" comment/>
   <div class="forum-comment-tools"><button type="button" :disabled="disabled" :aria-label="'回复 '+name(row)" @click="$emit('reply')">回复</button><button v-if="retry" type="button" :disabled="disabled" @click="$emit('retry')">获取 AI 回复</button></div>
   <slot/>
  </div>

@@ -1,4 +1,4 @@
-import {stripReasoning} from './reasoning';
+import {stripReasoning} from './reasoning.ts';
 /** A single text block is capped, and the cut is explicit rather than silently dropped. */
 export const logTextLimit=400000;
 const secretKey=/^(?:api[_-]?key|token|authorization|password|secret|access[_-]?token|refresh[_-]?token|credential|client[_-]?secret)$/i;
