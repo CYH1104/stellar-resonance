@@ -7,7 +7,7 @@
 import {dirname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {instanceDescriptor,resolveChannel,resolveInstanceName} from '../server/channel.mjs';
-import {commitRelease,prepareRelease,readReleaseSnapshot} from '../server/release.mjs';
+import {commitRelease,finalizeReleaseRetention,prepareRelease,readReleaseSnapshot} from '../server/release.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const args=process.argv.slice(2);
 const option=name=>{const index=args.indexOf('--'+name);return index>=0?args[index+1]||'':'';};
@@ -21,6 +21,11 @@ try{
     if(current)console.log(current.buildId);
     process.exit(0);
   }
+  if(args.includes('--retain')){
+    const result=await finalizeReleaseRetention(root,instanceName,{expected:option('retain'),previous:option('previous')});
+    console.error(result.reason?'跳过旧快照清理：'+result.reason:'已清理旧快照：'+result.removed.length+' 个');
+    process.exit(0);
+  }
   if(args.includes('--commit')){
     const buildId=option('commit')||'';
     const record=await commitRelease(root,instanceName,buildId);
@@ -28,7 +33,7 @@ try{
     process.exit(0);
   }
   if(args.includes('--prepare')){
-    const prepared=await prepareRelease(root,instanceName,{buildId:option('build')});
+    const prepared=await prepareRelease(root,instanceName,{buildId:option('build'),sourceRoot:resolve(option('source')||root)});
     process.stdout.write(prepared.buildId+'\n');
     console.error(`构建快照已准备：${instanceName}（${channel}）→ ${prepared.dir}${prepared.depsId?`，依赖 ${prepared.depsId}`:''}`);
     process.exit(0);

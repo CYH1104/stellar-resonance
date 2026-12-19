@@ -1,3 +1,5 @@
+> 当前部署和清理规则见 [部署与清理协议](DEPLOYMENT_RETENTION.md)：日常更新 9000，明确授权后才同步 8807。
+
 > **2026-11-26 最新授权：**斗地主与日麻已先从现有测试快照提升至8807（release `23098fec2118ff0f`）。狼人杀仅在9000发布；后续不得用默认双实例更新。规则见 [六人狼人杀](WEREWOLF.md)，验证与发布状态以 [本轮交接](handoffs/2026-11-26-werewolf.md) 为准。以下记录保留为历史。
 
 > 2026-11-21 当前授权：9000 测试版单独修复发布，8807 稳定版不动。此前双端共同发布描述不适用于本轮。见 [审计交接](handoffs/2026-11-21-terminal-audit-fixes.md) 与 [终端 API 切换补充](handoffs/2026-11-21-terminal-api-switch.md)。
@@ -6,7 +8,7 @@
 
 发布用户可见的改动时，同步在 `src/data/updateLog.ts` 添加对应通道的记录，按北京时间填写到分钟（`YYYY-MM-DD HH:mm`）。弹窗按时间降序显示，同日只填日期的记录会排在带时分的记录之后。发布后核对“更多 → 更新日志”的本次更新和历史顺序。
 
-2026-11-13 更新：8807 与 9000 按最新 main 共同发布，两端均开放手机终端能力，账号和存档继续隔离。`scripts/update-server.sh` 默认执行双端更新；不自动启用定时器。详见 [双端发布与回退](PAIRED_RELEASE.md)。旧文档中的“8807 关闭手机、9000 单独更新”已被本次要求取代，8088 不受影响。
+2026-11-13 历史记录（发布入口已由当前协议替代）：8807 与 9000 按最新 main 共同发布，两端均开放手机终端能力，账号和存档继续隔离。`scripts/update-server.sh` 默认执行双端更新；不自动启用定时器。详见 [双端发布与回退](PAIRED_RELEASE.md)。旧文档中的“8807 关闭手机、9000 单独更新”已被本次要求取代，8088 不受影响。
 
 以后只使用仓库 `CYH1104/stellar-resonance` 的 `main` 分支。`main` 是双方认可的最新完整代码，也是服务器唯一更新来源；不再按版本创建交接分支，也不再查找“时间最新的分支”。旧 preview/archive 分支仅保留历史。
 
@@ -41,48 +43,16 @@ git commit -m "说明本轮改动"
 git push origin HEAD:main
 ```
 
-## 服务器首次切换到统一更新方式
+## 服务器更新
 
-在服务器终端执行，不在本机执行。先将最新更新脚本下载到临时文件，下载成功才执行；脚本会备份、覆盖 main、安装、构建、重启并检查服务。
-
-```bash
-export NVM_DIR="$HOME/.nvm" &&
-. "$NVM_DIR/nvm.sh" &&
-nvm use 24 &&
-cd /home/ubuntu/stellar-resonance &&
-git config --local http.version HTTP/1.1 &&
-git config --local http.maxRequests 1 &&
-update_script="$(mktemp /tmp/stellar-update-XXXXXX.sh)" &&
-git fetch origin +refs/heads/main:refs/remotes/origin/main &&
-git show origin/main:scripts/update-server.sh > "$update_script" &&
-bash -n "$update_script" &&
-cp "$update_script" scripts/update-server.sh &&
-bash scripts/update-server.sh http://43.138.251.91:8807
-```
-
-私有仓库继续使用服务器已配置的 Git 凭据。下载失败时停止，不修改代码，不把访问令牌写进文档。
-
-本服务器已通过 HTTP/1.1、单并发的 `git ls-remote` 检查。上述命令把这两个参数保存到本项目 Git 配置，后续脚本的 fetch 也会使用它们；不关闭证书验证。小请求成功不能保证完整 fetch 一定成功，遇到 TLS 或连接超时仍需检查网络。这里的 nvm 加载步骤适用于当前已用 nvm 安装 Node 24 的服务器；使用其他安装方式时，只需保证 `node -v` 为 24.12 或更新版本。
-
-## 之后每次服务器更新
+使用 [部署与清理协议](DEPLOYMENT_RETENTION.md) 的入口，在服务器的受信任工作树中执行。先加载现有 Node 24 和 pnpm 环境，并确认现有线上版本没有未集成到 main 的修复。
 
 ```bash
-export NVM_DIR="$HOME/.nvm" &&
-. "$NVM_DIR/nvm.sh" &&
-nvm use 24 &&
-cd /home/ubuntu/stellar-resonance &&
-bash scripts/update-server.sh http://43.138.251.91:8807
+cd /home/ubuntu/stellar-resonance
+bash scripts/update-server.sh http://43.138.251.91:9000
 ```
 
-当前终端已使用 Node 24 时，可以简写为 `cd /home/ubuntu/stellar-resonance && bash scripts/update-server.sh http://43.138.251.91:8807`。
-
-脚本每次获取远程 main 最新提交，直接覆盖受 Git 跟踪的代码，不融合服务器本地代码。更新前自动把工作目录备份到 `/home/ubuntu/.stellar-resonance-backups/`，排除 .git、依赖、构建产物及本地集成缓存；备份包含私有数据，仅服务器用户可读取。请按磁盘容量自行保留必要备份。
-
-终端会显示七步进度：环境、获取代码、备份、覆盖、安装依赖、构建、重启与启动检查。获取后用 `git diff --stat HEAD origin/main` 展示本次增删统计（`++++----`）；代码相同时明确提示已是最新。最后轮询本机健康接口，核对应用、项目、进程和账号系统，通过后显示“更新完成，服务已启动”、当前提交、游戏及管理页地址。失败会报告所在阶段并停止；本机检查通过不代表公网安全组一定放行。
-
-旧 `--single-branch` 克隆可能只允许跟踪 preview 分支。更新脚本会自动补充 main 的拉取配置；如果正在运行旧版脚本而停在“origin/main is not a branch”，先执行 `git remote set-branches --add origin main`，再运行更新脚本即可。此时报错前代码可能已经切到 main，但尚未构建和重启。
-
-`server/private/`、`server/.local/`、`server.config.json`、`.env` 保留，禁止将这些路径纳入 main；不删除未跟踪文件。旧版被 Git 跟踪的 `server.config.json` 会先备份，再仅解除跟踪，实际配置文件继续留在原处。安装或构建失败就停止，不重启服务。代码已覆盖时可从备份恢复或修正后再次运行。脚本不自动迁移或回滚数据库；运行中 tar 备份不能代替一致的数据库离线备份。
+服务器继续使用已配置的 Git 凭据，不在命令或文档中放访问令牌。发布从 GitHub 提交独立构建，无需把工作树覆盖为 main。私有数据不进入构建目录；应用发布也不能代替一致的数据库备份。
 
 账号、管理页内容在服务器，剧情存档和 API 设置在当前浏览器。浏览器存储按协议、IP/域名及端口隔离：继续使用相同地址，不清理网站数据；更换地址前先导出备份。向量检索在伙伴最新版中固定开启，需要保存向量 API 配置。
 
@@ -91,7 +61,7 @@ bash scripts/update-server.sh http://43.138.251.91:8807
 ```bash
 git branch --show-current
 git log -1 --oneline
-curl --noproxy '*' --fail http://127.0.0.1:8807/api/health
+curl --noproxy '*' --fail http://127.0.0.1:9000/api/health
 ```
 
 游戏地址：`http://43.138.251.91:8807/terminal`；管理页：`http://43.138.251.91:8807/editor/`。8808 为本机管理服务，无需对公网开放。

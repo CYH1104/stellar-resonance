@@ -39,7 +39,7 @@ function run(command,args,cwd){
  */
 export function restartServer({root,origin}){
   return async function restart(releaseId){
-    const code=await run('bash',['-c','cd "$1"; exec 200>&-; exec bash scripts/restart-server.sh "$2"','bash',root,origin],root);
+    const code=await run('bash',['-c','cd "$1"; exec 200>&-; exec 201>&-; exec bash scripts/restart-server.sh "$2"','bash',root,origin],root);
     if(code!==0)throw Object.assign(Error(`重启命令以退出码 ${code} 结束（目标快照 ${releaseId}）`),{code:'RESTART_FAILED',exitCode:code});
   };
 }

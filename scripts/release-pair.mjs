@@ -3,7 +3,7 @@ import {spawn,execFileSync} from 'node:child_process';
 import {readFile,writeFile,rename,rm,access} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {prepareRelease,releaseBuildId,readReleaseSnapshot,commitRelease} from '../server/release.mjs';
+import {prepareRelease,releaseBuildId,readReleaseSnapshot,commitRelease,finalizeReleaseRetention} from '../server/release.mjs';
 import {projectRoot,healthCheck,writePendingRelease,clearPendingRelease} from './release-deploy.mjs';
 
 async function atomic(file,text){await writeFile(file+'.tmp',text);await rename(file+'.tmp',file);}
@@ -85,7 +85,10 @@ async function waitForIdle(instances,log){
 export async function main(args=process.argv.slice(2)){
   const option=name=>{const i=args.indexOf('--'+name);return i<0?'':args[i+1]||'';};
   const commit=option('commit');if(!/^[a-f0-9]{40}$/.test(commit))throw Error('Missing exact Git commit');
-  if(execFileSync('git',['rev-parse','HEAD'],{cwd:projectRoot,encoding:'utf8'}).trim()!==commit)throw Error('Git HEAD does not match deployment commit');
+  const source=option('source'),sourceRoot=source?resolve(source):projectRoot;
+  if(source){
+    if((await readFile(resolve(sourceRoot,'.stellar-build-commit'),'utf8')).trim()!==commit)throw Error('Build source does not match deployment commit');
+  }else if(execFileSync('git',['rev-parse','HEAD'],{cwd:projectRoot,encoding:'utf8'}).trim()!==commit)throw Error('Git HEAD does not match deployment commit');
   const journalFile=resolve(projectRoot,'server/.local/paired-update.json');
   const prior=await optionalRead(journalFile);
   if(prior&&JSON.parse(prior).status==='deploying')throw Error('上次双端切换未收尾，请先核查 paired-update.json，未覆盖恢复记录');
@@ -106,9 +109,9 @@ export async function main(args=process.argv.slice(2)){
       readMarker:()=>optionalRead(marker),mark:sha=>atomic(marker,sha+'\n'),restoreMarker:value=>value===null?rm(marker,{force:true}):atomic(marker,value),
       restart:restart({origin,name,log}),health:check});
   }
-  const target=await releaseBuildId(projectRoot);
+  const target=await releaseBuildId(sourceRoot);
   for(const instance of instances){
-    const prepared=await prepareRelease(projectRoot,instance.name,{buildId:target});
+    const prepared=await prepareRelease(projectRoot,instance.name,{buildId:target,sourceRoot});
     if(prepared.buildId!==target)throw Error('Prepared release mismatch');
     const check=instance.health;
     instance.health=async id=>{const result=await check(id);if(id===target&&!result.terminal)throw Error('手机终端未开启：'+instance.name);return result;};
@@ -116,7 +119,16 @@ export async function main(args=process.argv.slice(2)){
   // Preparing snapshots does not touch the running versions. Avoid interrupting existing model connections.
   await waitForIdle(instances,log);
   const result=await deployPair({instances,target,commit,log,journal:record=>atomic(journalFile,JSON.stringify({...record,at:new Date().toISOString()})+'\n')});
-  log(JSON.stringify(result));return result.ok?0:1;
+  log(JSON.stringify(result));
+  if(!result.ok)return 1;
+  // Retention is deliberately outside deployPair: a cleanup error cannot trigger a rollback.
+  for(const instance of instances){
+    try{
+      const report=await finalizeReleaseRetention(projectRoot,instance.name,{expected:target,previous:instance.previous});
+      log(instance.name+(report.reason?' 跳过旧快照清理：'+report.reason:' 已清理旧快照：'+report.removed.length+' 个'));
+    }catch(error){log(instance.name+' 发布成功，但快照清理失败：'+error.message);}
+  }
+  return 0;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   main().then(code=>process.exitCode=code).catch(error=>{console.error(error.message);process.exitCode=1;});

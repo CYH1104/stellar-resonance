@@ -4,9 +4,10 @@ set -Eeuo pipefail
 STAGE='检查环境'
 trap 'status=$?; printf "双端更新失败：%s（退出码 %s）。\n" "$STAGE" "$status" >&2; exit "$status"' ERR
 update_both() {
-  local ROOT ORIGIN STABLE_ORIGIN TEST_ORIGIN TARGET BACKUP BACKUP_ROOT
+  local ROOT ORIGIN STABLE_ORIGIN TEST_ORIGIN TARGET BUILD_DIR
   ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
   cd "$ROOT"
+  source "$ROOT/scripts/release-build.sh"
   ORIGIN="${1:-http://43.138.251.91:8807}"
   command -v git >/dev/null; command -v node >/dev/null; command -v pnpm >/dev/null
   read -r STABLE_ORIGIN TEST_ORIGIN < <(node --input-type=module -e '
@@ -26,42 +27,20 @@ update_both() {
   flock -n 202 || { echo '9000 的另一次更新正在执行。'; exit 1; }
   exec 201>server/.local/update-tree.lock
   flock -w 1800 201
-  test ! -e server/.local/pending-release.json
-  test ! -e server/.local/instances/test/pending-release.json
+  for state in server/.local server/.local/instances/test; do
+    if [[ -e "$state/pending-release.json" || -L "$state/pending-release.json" ]]; then
+      echo "实例有未完成发布，请先核对：$state" >&2; exit 1
+    fi
+  done
   STAGE='获取 main 最新代码'
-  if ! git config --get-all remote.origin.fetch | grep -Fxq '+refs/heads/main:refs/remotes/origin/main'; then
-    git remote set-branches --add origin main
-  fi
-  git fetch --prune origin +refs/heads/main:refs/remotes/origin/main
+  git fetch origin +refs/heads/main:refs/remotes/origin/main
   TARGET="$(git rev-parse refs/remotes/origin/main)"
   printf '双端目标提交：%s\n' "$TARGET"
-  if git ls-tree -r --name-only "$TARGET" | LC_ALL=C grep -Eq '^(server/(private|\.local)(/|$)|server\.config\.json$|\.env($|\.))'; then
-    echo '远程包含私有配置或数据路径，已停止。'; exit 1
-  fi
-  if git ls-files | LC_ALL=C grep -Eq '^(server/(private|\.local)(/|$)|\.env($|\.))'; then
-    echo '本地跟踪了私有数据路径，已停止。'; exit 1
-  fi
-  STAGE='备份更新前文件'
-  BACKUP_ROOT="$(dirname "$ROOT")/.stellar-resonance-backups"
-  mkdir -p "$BACKUP_ROOT"; chmod 700 "$BACKUP_ROOT"
-  BACKUP="$(mktemp -d "$BACKUP_ROOT/paired-$(date +%Y%m%d-%H%M%S)-XXXXXX")"
-  chmod 700 "$BACKUP"
-  git rev-parse HEAD > "$BACKUP/previous-commit.txt"
-  printf '%s\n' "$TARGET" > "$BACKUP/target-commit.txt"
-  tar --exclude='./.git' --exclude='./node_modules' --exclude='./dist' --exclude='./.integration' --exclude='./server/.local/releases' -czf "$BACKUP/workspace.tar.gz" .
-  chmod 600 "$BACKUP/workspace.tar.gz"
-  echo "更新前备份：$BACKUP"
-  if git ls-files --error-unmatch server.config.json >/dev/null 2>&1; then git rm --cached -- server.config.json; fi
-  STAGE='同步已备份代码并构建'
-  git reset --hard "$TARGET"
-  git checkout -B main "$TARGET"
-  git branch --set-upstream-to=origin/main main
-  pnpm install --frozen-lockfile
-  pnpm build
+  STAGE='从 GitHub 提交独立构建'
+  prepare_managed_build "$ROOT" "$TARGET"
   STAGE='双端发布与回滚检查'
-  # The child must not pass the locks to systemd or any fallback service process.
-  node scripts/release-pair.mjs --stable-origin "$STABLE_ORIGIN" --test-origin "$TEST_ORIGIN" --commit "$TARGET"
+  node scripts/release-pair.mjs --stable-origin "$STABLE_ORIGIN" --test-origin "$TEST_ORIGIN" --commit "$TARGET" --source "$BUILD_DIR"
+  finish_managed_build "$ROOT" "$TARGET" "$BUILD_DIR" || echo '发布成功，但临时构建目录未完全清理。' >&2
   printf '双端更新完成：8807 与 9000 为同一版本，手机功能均可用。\n'
 }
-# Parse before git reset can replace this file on disk.
 update_both "$@"; exit 0

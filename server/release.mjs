@@ -5,7 +5,7 @@
 //   prepareRelease —— 只生成快照，不动 current.json（发布方还没证明它能启动）
 //   commitRelease  —— 健康检查通过后，才把实例的已确认版本推进到它
 import {createHash,randomBytes} from 'node:crypto';
-import {copyFile,cp,mkdir,readFile,readdir,readlink,rename,rm,stat,symlink,unlink,writeFile} from 'node:fs/promises';
+import {copyFile,cp,lstat,mkdir,readFile,readdir,readlink,realpath,rename,rm,stat,symlink,unlink,writeFile} from 'node:fs/promises';
 import {basename,dirname,join,relative,resolve,sep} from 'node:path';
 
 // 运行期从项目根读取的全部内容。少了代码或依赖，普通重启仍会跟着共享工作树漂移。
@@ -13,6 +13,7 @@ export const RUNTIME_PATHS=['dist','src','server','星穹游戏终端 (1).html',
 const EXCLUDED=[/^server[/\\]\.local([/\\]|$)/,/^server[/\\]private([/\\]|$)/,/^server[/\\]node_modules([/\\]|$)/,/^server[/\\]\.cache([/\\]|$)/];
 const LOCKFILES=['pnpm-lock.yaml','package-lock.json','yarn.lock'];
 const KEEP_SNAPSHOTS=3;
+const BUILD_ID=/^[a-f0-9]{8,64}$/;
 const posix=value=>value.split(sep).join('/');
 const skipped=rel=>EXCLUDED.some(pattern=>pattern.test(rel));
 
@@ -47,9 +48,9 @@ export async function depsId(projectRoot){
  * 把当前 node_modules 复制成按 lockfile 内容寻址的不可变依赖目录。
  * 复制（而不是软链）是刻意的：软链仍然指向共享工作树，pnpm install 会就地改掉它。
  */
-export async function ensureDepsSnapshot(projectRoot){
-  const id=await depsId(projectRoot);if(!id)return undefined;
-  const source=resolve(projectRoot,'node_modules');
+export async function ensureDepsSnapshot(projectRoot,sourceRoot=projectRoot){
+  const id=await depsId(sourceRoot);if(!id)return undefined;
+  const source=resolve(sourceRoot,'node_modules');
   if(!await isDirectory(source))return undefined;
   const target=resolve(depsBase(projectRoot),id);
   if(await isDirectory(target))return id;
@@ -119,19 +120,20 @@ async function copyTree(projectRoot,source,destination){
  * 生成快照但**不**推进已确认版本。发布方必须先让服务用这个快照启动并通过健康检查，
  * 再调用 commitRelease；启动失败时旧指针与旧快照都还在，可以直接回滚。
  */
-export async function prepareRelease(projectRoot,instanceName,{buildId=''}={}){
-  const id=buildId||await releaseBuildId(projectRoot);
+export async function prepareRelease(projectRoot,instanceName,{buildId='',sourceRoot=projectRoot}={}){
+  const id=buildId||await releaseBuildId(sourceRoot);
+  if(!BUILD_ID.test(id))throw Error('Invalid release build ID');
   const base=releaseBase(projectRoot,instanceName),target=join(base,id);
-  const deps=await ensureDepsSnapshot(projectRoot);
+  const deps=await ensureDepsSnapshot(projectRoot,sourceRoot);
   if(!await isDirectory(target)){
     await mkdir(base,{recursive:true});
     const temporary=join(base,`.tmp-${process.pid}-${randomBytes(6).toString('hex')}`);
     try{
       await mkdir(temporary,{recursive:true});
       for(const rel of RUNTIME_PATHS){
-        const source=resolve(projectRoot,rel),info=await stat(source).catch(()=>null);
+        const source=resolve(sourceRoot,rel),info=await stat(source).catch(()=>null);
         if(!info)continue;
-        await copyTree(projectRoot,source,join(temporary,rel));
+        await copyTree(sourceRoot,source,join(temporary,rel));
       }
       await linkDeps(projectRoot,temporary,deps);
       // Windows 上并发准备同一个 buildId 时 rename 会以 EPERM 拒绝；重试后复用已存在的快照。
@@ -148,9 +150,10 @@ export async function prepareRelease(projectRoot,instanceName,{buildId=''}={}){
   }else if(deps&&!await isDirectory(join(target,'node_modules')).catch(()=>false)){
     await linkDeps(projectRoot,target,deps);
   }
+  const prior=await readJson(join(base,`${id}.json`));
   const record={buildId:id,instanceName,depsId:deps||null,preparedAt:new Date().toISOString()};
+  if(prior?.buildId===id&&prior.instanceName===instanceName&&prior.successfulAt)record.successfulAt=prior.successfulAt;
   await writeAtomic(join(base,`${id}.json`),JSON.stringify(record));
-  await pruneReleases(projectRoot,instanceName,{protect:[id]});
   return {...record,dir:target};
 }
 
@@ -202,40 +205,69 @@ export async function markReleaseActive(releaseDir){
   return async()=>{await unlink(file).catch(()=>{});};
 }
 
-async function activeBuildIds(instanceDir){
-  const recordDir=join(instanceDir,'active'),out=[];
-  let entries=[];
-  try{entries=await readdir(recordDir,{withFileTypes:true});}catch{return out;}
-  for(const entry of entries){
-    if(!entry.isFile()||!entry.name.endsWith('.json'))continue;
-    const file=join(recordDir,entry.name),record=await readJson(file);
-    if(!record||!Number.isSafeInteger(record.pid)||!alive(record.pid)){await unlink(file).catch(()=>{});continue;}
-    out.push(record.buildId);
-  }
-  return out;
+// Unlike readJson, unreadable metadata must stop destructive cleanup.
+async function retentionJson(file){
+  try{
+    if(!(await lstat(file)).isFile())throw Error('Not a regular metadata file: '+file);
+    return JSON.parse(await readFile(file,'utf8'));
+  }catch(e){if(e.code==='ENOENT')return undefined;throw e;}
 }
 
-/**
- * 清理旧快照：已确认版本、正在运行版本、刚准备的版本永远保留，其余只按时间留少量回滚点。
- * 不能只按“刚创建的那个 + 最近两个目录”判断——旧进程可能还在服务它自己的快照。
- */
-async function pruneReleases(projectRoot,instanceName,{protect=[]}={}){
-  const base=releaseBase(projectRoot,instanceName);
-  const kept=new Set(protect.filter(Boolean));
-  const pointer=await readJson(join(base,'current.json'));
-  if(pointer?.buildId)kept.add(pointer.buildId);
-  for(const id of await activeBuildIds(base))kept.add(id);
-  let entries=[];
-  try{entries=await readdir(base,{withFileTypes:true});}catch{return;}
+/** Call only after a healthy deployment completes, with the instance update lock held. */
+export async function finalizeReleaseRetention(projectRoot,instanceName,{expected,previous}={}){
+  const skip=reason=>({removed:[],reason});
+  if(!['stable','test'].includes(instanceName)||!BUILD_ID.test(expected||''))return skip('未知实例或快照 ID');
+  const root=await realpath(projectRoot),local=join(root,'server/.local');
+  const base=releaseBase(root,instanceName);
+  const stateDir=instanceName==='stable'?local:join(local,'instances/test');
+  if(await realpath(base)!==base||await realpath(stateDir)!==stateDir)return skip('快照或实例状态目录包含链接');
+  const pending=await lstat(join(stateDir,'pending-release.json')).catch(error=>{if(error.code!=='ENOENT')throw error;});
+  if(pending)return skip('实例仍有未完成的发布');
+  const journal=await retentionJson(join(local,'paired-update.json'));
+  if(journal!==undefined&&!(journal?.status==='complete'||(journal?.status==='failed'&&Array.isArray(journal.rollback)&&journal.rollback.every(entry=>entry?.ok===true)))){
+    return skip('双端发布仍有未解决的恢复记录');
+  }
+  const pointer=await retentionJson(join(base,'current.json'));
+  if(pointer?.buildId!==expected||pointer.instanceName!==instanceName||!Number.isFinite(Date.parse(pointer.committedAt)))return skip('当前版本与刚确认版本不一致');
+  const kept=new Set([expected]);
+  const activeDir=join(base,'active');
+  const active=await lstat(activeDir).catch(error=>{if(error.code!=='ENOENT')throw error;});
+  if(active){
+    if(!active.isDirectory())return skip('活动快照记录目录异常');
+    for(const entry of await readdir(activeDir,{withFileTypes:true})){
+      if(!entry.name.endsWith('.json'))continue;
+      const record=await retentionJson(join(activeDir,entry.name));
+      if(!record)continue; // A running process may remove its own record on exit.
+      if(!BUILD_ID.test(record.buildId||'')||!Number.isSafeInteger(record.pid)||record.pid<1)return skip('活动快照记录异常');
+      if(alive(record.pid))kept.add(record.buildId);
+    }
+  }
   const candidates=[];
-  for(const entry of entries){
-    if(!entry.isDirectory()||entry.name.startsWith('.tmp-')||entry.name==='active'||kept.has(entry.name))continue;
-    const full=join(base,entry.name),info=await stat(full).catch(()=>null);
-    if(info)candidates.push({id:entry.name,dir:full,at:info.mtimeMs});
+  let currentMeta;
+  for(const entry of await readdir(base,{withFileTypes:true})){
+    const id=entry.name;
+    if(!entry.isDirectory()||!BUILD_ID.test(id))continue;
+    let meta;
+    try{meta=await retentionJson(join(base,id+'.json'));}catch{continue;}
+    if(meta?.buildId!==id||meta.instanceName!==instanceName||!Number.isFinite(Date.parse(meta.preparedAt)))continue;
+    if(id===expected){currentMeta=meta;continue;}
+    candidates.push({id,confirmed:Date.parse(meta.successfulAt)||0,prepared:Date.parse(meta.preparedAt)});
   }
-  candidates.sort((a,b)=>b.at-a.at);
-  for(const stale of candidates.slice(KEEP_SNAPSHOTS)){
-    await rm(stale.dir,{recursive:true,force:true}).catch(()=>{});
-    await unlink(join(base,`${stale.id}.json`)).catch(()=>{});
+  if(!currentMeta)return skip('当前版本的快照元数据无法验证');
+  if(previous&&previous!==expected&&!candidates.some(({id})=>id===previous))return skip('上一版的快照元数据无法验证');
+  if(previous&&previous!==expected)kept.add(previous);
+  candidates.sort((a,b)=>Number(b.id===previous)-Number(a.id===previous)||b.confirmed-a.confirmed||b.prepared-a.prepared||a.id.localeCompare(b.id));
+  const fallbackSlots=Math.max(0,KEEP_SNAPSHOTS-1-(previous&&previous!==expected?1:0));
+  for(const {id} of candidates.filter(candidate=>candidate.id!==previous).slice(0,fallbackSlots))kept.add(id);
+  const metaPath=join(base,expected+'.json'),temporary=metaPath+'.retain-'+randomBytes(8).toString('hex');
+  await writeFile(temporary,JSON.stringify({...currentMeta,successfulAt:pointer.committedAt}),{flag:'wx'});
+  try{await rename(temporary,metaPath);}finally{await rm(temporary,{force:true});}
+  const removed=[];
+  for(const {id} of candidates){
+    if(kept.has(id))continue;
+    await rm(join(base,id),{recursive:true});
+    await unlink(join(base,id+'.json'));
+    removed.push(id);
   }
+  return {removed};
 }

@@ -13,16 +13,16 @@
 
 ```bash
 cd /home/ubuntu/stellar-resonance
-bash scripts/update-server.sh http://43.138.251.91:8807
+bash scripts/update-both-server.sh http://43.138.251.91:8807
 ```
 
-也可直接运行 `scripts/update-both-server.sh`；传入同一主机的 9000 地址同样会更新两个端口。先加载原有 Node/pnpm 环境。此命令不启用定时器；当前没有定时自动更新。将来若明确启用原有自动更新器，它会核对两个实例的发布记录，不能因 8807 已更新就漏掉 9000。
+双端更新须事先获得明确同步授权。传入同一主机的 9000 地址仍会更新两个端口；仅更新 9000 请使用 `scripts/update-server.sh`。此命令不会启用定时器；部署与清理入口以 [当前协议](DEPLOYMENT_RETENTION.md) 为准。
 
 只在明确的单实例故障恢复时使用 `STELLAR_SINGLE_INSTANCE_UPDATE=1`，并指定原有 `TERMINAL_INSTANCE`；该入口不用于日常发布。
 
 ## 发布与失败保护
 
-更新前取得两个实例更新锁和共享构建锁，备份现有文件，取 main 并安装、构建一次。准备两份内容相同的固定快照，不修改私有账号目录。等待现有 HTTPS 模型连接结束，再逐个重启和核对健康身份、快照 ID、手机能力。两个端口都通过后，才确认发布并推进两个 `last-deployed-main`。
+更新前取得两个实例更新锁和共享构建锁，获取 main，展开到新的独立临时目录并安装、构建一次。准备两份内容相同的固定快照，不修改私有账号目录。等待现有 HTTPS 模型连接结束，再逐个重启和核对健康身份、快照 ID、手机能力。两个端口都通过后，才确认发布并推进两个 `last-deployed-main`。
 
 任一重启、健康检查、指针确认、记录写入或收尾失败，恢复本次已切换实例的原版本与发布记录。回退失败明确报错，保留原版本 pending 指针供恢复，不报告更新完成。`server/.local/paired-update.json` 为运维记录，不是用户存档，不进入用户下载/云端备份。
 

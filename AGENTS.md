@@ -41,3 +41,8 @@ node "D:/QQ/QQ文件/agent-hub/hub.mjs" handoff --to <下一个 agent> \
 - 仓库：`github.com/CYH1104/stellar-resonance`，远程 main 以实际 `git ls-remote` 为准
 - 只改前端时可用热更新（不重启，不断用户生成）；碰 `server/` 必须走完整更新
 - 详细交接见 `docs/SESSION_HANDOFF.md`、`docs/SHARED_WORKFLOW.md`
+
+### 发布与清理
+
+- 遵循 [部署与清理协议](docs/DEPLOYMENT_RETENTION.md)。平时只发布 9000；明确授权后才调用独立的双端脚本同步 8807。
+- 正式发布从 GitHub 提交新建独立构建目录。只在健康检查及发布确认后自动清理本次构建目录和可识别的旧快照；历史开发目录、失败现场及用户数据不得混入。
