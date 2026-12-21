@@ -158,13 +158,13 @@ export function useWorkspace() {
     catch(e){personaNotice.value='现有表格已保留。';problem.value=personaController.signal.aborted?'已取消人设生成，表格未修改。':message(e);}
     finally{workingPersona.value=false;personaController=undefined;}
   }
-  async function assistCustomStatus(description:string):Promise<{name:string;config:import('../domain/customStatus').CustomStatusConfig}>{
+  async function assistCustomStatus(description:string,current?:{name:string;config:import('../domain/customStatus').CustomStatusConfig;history:{role:'user'|'assistant';content:string}[]}):Promise<{name:string;config:import('../domain/customStatus').CustomStatusConfig;message:string}>{
     if(!localService.value)throw Error('AI 辅助填写需要连接世界卡后台。');
     if(!description.trim()||description.length>6000)throw Error('请描述想要的状态栏，最多 6000 字。');
     const p=taskApi(preferences,'story')||preferences.profiles[0];
     if(!p||!connectionReady(p)||!key(p))throw Error('请先在 API 设置确认当前剧情 API，现有面板不会被修改。');
     const signal=AbortSignal.timeout(120000);
-    return await http.customStatusDraft(description.trim(),copy(p),key(p),signal);
+    return await http.customStatusDraft(description.trim(),copy(p),key(p),signal,current?copy(current):undefined);
   }
   function stopOpening(){openingController?.abort();}
   async function assistOpening(){

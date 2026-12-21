@@ -10,7 +10,7 @@ For targeted state repair, every configured field path is included regardless of
 
 ## AI-assisted panel draft
 
-In **Manage status panels → AI assist**, the user describes the purpose, desired variables and styling. The configured story API returns one validated panel draft. The client adds it to the manager and opens the existing editor so the user can inspect or adjust fields, paths, guidance, visibility and skin. Nothing reaches the save until the user saves the manager. Invalid model output is rejected without changing existing panels.
+In **Manage status panels → AI assist**, the user describes the purpose, desired variables and styling. The configured story API returns one validated panel draft. The client adds it to the manager and opens the existing editor so the user can inspect or adjust fields, paths, guidance, visibility and skin. Existing panels also have **AI conversation edit**: each turn sends the current draft and a bounded recent conversation, validates a complete replacement config, and updates only the manager's unsaved draft. Unmentioned fields and settings are instructed to remain unchanged. The user can continue chatting, edit manually, or cancel. Nothing reaches the save until the user saves the manager. Invalid model output is rejected without changing existing panels.
 
 The request accepts at most 6,000 characters. The response is checked against the same custom-status config schema as manual edits. The assistant chooses among native, terminal, glass, archive or isolated HTML presentation, and follows an explicit request to append the panel to story prose. HTML stays in the existing opaque-origin sandbox and is subject to the existing content and asset limits.
 

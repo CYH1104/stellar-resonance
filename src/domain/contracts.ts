@@ -57,7 +57,7 @@ export interface Gateway {
   memoryBatch(inputs:import('./memories').MemoryRequest[],profile:Profile,key:string,signal:AbortSignal):Promise<import('./memories').RoundMemory[]>;
   memory(input:import('./memories').MemoryRequest,profile:Profile,key:string,signal:AbortSignal):Promise<import('./memories').RoundMemory>;
   utility(task: 'summary' | 'suggestions', texts: string[], profile: Profile, key: string, signal: AbortSignal): Promise<string[]>;
-  customStatusDraft(description:string,profile:Profile,key:string,signal:AbortSignal):Promise<{name:string;config:import('./customStatus').CustomStatusConfig}>;
+  customStatusDraft(description:string,profile:Profile,key:string,signal:AbortSignal,current?:{name:string;config:import('./customStatus').CustomStatusConfig;history:{role:'user'|'assistant';content:string}[]}):Promise<{name:string;config:import('./customStatus').CustomStatusConfig;message:string}>;
   embed(texts: string[], profile: Profile, key: string, signal: AbortSignal): Promise<number[][]>;
 }
 export interface Repository { read(): Promise<Snapshot | undefined>; write(value: Snapshot): Promise<void> }
