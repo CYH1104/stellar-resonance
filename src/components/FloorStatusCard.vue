@@ -5,7 +5,7 @@ import {customStatusPanels,type CustomStatusConfig} from '../domain/customStatus
 import CustomStatusSection from './CustomStatusSection.vue';
 const props=defineProps<{config?:CustomStatusConfig;context?:HtmlRenderContext;previousContext?:HtmlRenderContext;latest:boolean}>();
 const opened=ref(false);
-const panels=computed(()=>customStatusPanels(props.config).filter(panel=>panel.config.enabled&&panel.config.showFloors&&!panel.config.appendToStory));
+const panels=computed(()=>props.config?.appendAllToStory?[]:customStatusPanels(props.config).filter(panel=>panel.config.enabled&&panel.config.showFloors&&!panel.config.appendToStory));
 watch(()=>props.latest,value=>{if(value)opened.value=false;});
 function toggle(event:Event){opened.value=(event.target as HTMLDetailsElement).open&&!props.latest;}
 </script>

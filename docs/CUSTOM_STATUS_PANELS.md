@@ -1,6 +1,6 @@
 # Custom status panels and state-output protocol
 
-The player and present-character cards remain the built-in actor status UI. Each save may additionally contain up to 20 independent custom status panels. A panel has a name, visibility switches for the sidebar and each story floor, an optional append-to-story-tail switch, a presentation skin, and configured MVU fields. When append-to-story-tail is selected, that panel renders after its matching assistant floor's prose using that floor's replayed state, and is hidden from the other two display locations. Otherwise its sidebar and floor switches work as before. Panel grouping is presentation metadata: values remain under the save's existing world variables and are replayed with the selected story branch.
+The player and present-character cards remain the built-in actor status UI. Each save may additionally contain up to 20 independent custom status panels. A save-level appendAllToStory switch moves all built-in player and present-character cards and every enabled custom panel to the end of each matching assistant floor, using that floor's replayed state. When off, actor cards remain in the sidebar and custom panels follow their individual sidebar/floor switches. Panel grouping is presentation metadata: values remain under the save's existing world variables and are replayed with the selected story branch.
 
 ## State-output contract
 

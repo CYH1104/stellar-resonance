@@ -3,10 +3,10 @@ import type {Json} from './mvu.ts';
 export type CustomStatusValueKind='number'|'progress'|'text'|'boolean'|'enum'|'tags'|'list';
 export type CustomStatusSkin='native'|'terminal'|'glass'|'archive'|'html';
 export interface CustomStatusField {id:string;path:string;label:string;kind:CustomStatusValueKind;min?:number;max?:number;options?:string[];unit?:string;guidance?:string;}
-export interface CustomStatusConfig {enabled:boolean;showSidebar:boolean;showFloors:boolean;appendToStory?:boolean;fields:CustomStatusField[];skin:CustomStatusSkin;html?:string;panels?:CustomStatusPanel[];}
+export interface CustomStatusConfig {enabled:boolean;showSidebar:boolean;showFloors:boolean;appendAllToStory?:boolean;appendToStory?:boolean;fields:CustomStatusField[];skin:CustomStatusSkin;html?:string;panels?:CustomStatusPanel[];}
 export interface CustomStatusPanel {id:string;name:string;config:CustomStatusConfig}
 export interface CustomStatusTemplate {id:string;name:string;config:CustomStatusConfig}
-const allowed=new Set(['enabled','showSidebar','showFloors','appendToStory','fields','skin','html','panels']);
+const allowed=new Set(['enabled','showSidebar','showFloors','appendAllToStory','appendToStory','fields','skin','html','panels']);
 const fieldAllowed=new Set(['id','path','label','kind','min','max','options','unit','guidance']);
 const forbidden=new Set(['__proto__','prototype','constructor']);
 const reserved=new Set(['时间地点','终端码']);
@@ -15,7 +15,7 @@ const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof va
 function fail():never{throw Error('自定义状态配置格式不正确，请检查字段与模板。');}
 function pointer(path:string):string[]{if(typeof path!=='string'||!path.startsWith('/')||path.length>2000||/~(?:[^01]|$)/.test(path))return fail();const segments=path.slice(1).split('/').map(part=>part.replace(/~1/g,'/').replace(/~0/g,'~'));if(segments.some(part=>!part||forbidden.has(part)))return fail();return segments;}
 export function cleanCustomStatusConfig(value:unknown):CustomStatusConfig{
- if(!object(value)||Object.keys(value).some(key=>!allowed.has(key))||typeof value.enabled!=='boolean'||typeof value.showSidebar!=='boolean'||typeof value.showFloors!=='boolean'||value.appendToStory!==undefined&&typeof value.appendToStory!=='boolean'||!Array.isArray(value.fields)||value.fields.length>64||!['native','terminal','glass','archive','html'].includes(String(value.skin)))return fail();
+ if(!object(value)||Object.keys(value).some(key=>!allowed.has(key))||typeof value.enabled!=='boolean'||typeof value.showSidebar!=='boolean'||typeof value.showFloors!=='boolean'||value.appendAllToStory!==undefined&&typeof value.appendAllToStory!=='boolean'||value.appendToStory!==undefined&&typeof value.appendToStory!=='boolean'||!Array.isArray(value.fields)||value.fields.length>64||!['native','terminal','glass','archive','html'].includes(String(value.skin)))return fail();
  const ids=new Set<string>(),paths=new Set<string>();
  const fields=value.fields.map((raw):CustomStatusField=>{
   if(!object(raw)||Object.keys(raw).some(key=>!fieldAllowed.has(key))||typeof raw.id!=='string'||!raw.id.trim()||raw.id.length>128||ids.has(raw.id)||typeof raw.path!=='string'||!raw.path.startsWith('/custom/')||raw.path.length>500||paths.has(raw.path)||typeof raw.label!=='string'||!raw.label.trim()||raw.label.length>80||!kinds.has(raw.kind as CustomStatusValueKind))return fail();
@@ -46,7 +46,7 @@ export function cleanCustomStatusConfig(value:unknown):CustomStatusConfig{
   if(paths.some((path,index)=>paths.some((other,j)=>index!==j&&other.startsWith(path))))return fail();
   if(new TextEncoder().encode(JSON.stringify(value)).length>1_000_000)return fail();
  }
- return {...(panels?{panels}:{}),enabled:value.enabled,showSidebar:value.showSidebar,showFloors:value.showFloors,...(value.appendToStory===true?{appendToStory:true}:{}),fields,skin:value.skin as CustomStatusSkin,...(typeof html==='string'?{html}:{})};
+ return {...(panels?{panels}:{}),enabled:value.enabled,showSidebar:value.showSidebar,showFloors:value.showFloors,...(value.appendAllToStory===true?{appendAllToStory:true}:{}),...(value.appendToStory===true?{appendToStory:true}:{}),fields,skin:value.skin as CustomStatusSkin,...(typeof html==='string'?{html}:{})};
 }
 export function cleanCustomStatusTemplate(value:unknown):CustomStatusTemplate{
  if(!object(value)||Object.keys(value).some(key=>!['id','name','config'].includes(key))||typeof value.id!=='string'||!value.id.trim()||value.id.length>128||typeof value.name!=='string'||!value.name.trim()||value.name.length>100)return fail();

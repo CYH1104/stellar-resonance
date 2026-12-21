@@ -6,7 +6,7 @@ import {needsStateRepairWithStates} from '../domain/roundHealth.ts';
 import {stateUpdateLabel} from '../domain/stateUpdate.ts';
 import type {HtmlRenderContext} from '../domain/htmlRendering';
 
-export interface StoryRenderState {context:HtmlRenderContext;opening:string;openingTime:string;openingLocation:string;openingPeople:string;openingPeopleSource:string;completion:string}
+export interface StoryRenderState {context:HtmlRenderContext;state:import('../domain/contracts').WorldState;opening:string;openingTime:string;openingLocation:string;openingPeople:string;openingPeopleSource:string;completion:string}
 /** Called inside a computed: replay depends on state/outcomes, never on streamed prose.
  * Keeping these objects stable also avoids posting every old iframe its unchanged context.
  */
@@ -21,6 +21,7 @@ export function storyRenderStates(session:Session|undefined,indices:number[],set
    const people=snapshotPeople??[before.player,...before.characters].filter(actor=>actor.present).map(actor=>actor.name).filter(Boolean);
   rows.set(index,{
    context:{variables:dataFromState(states.get(index+1)!),messageId:(index+1)*2,user:session.persona.name,char:'星穹学院'},
+   state:states.get(index+1)!,
    opening:sceneSnapshotLabel(scene),
    openingTime:time||'时间待明确',
    openingLocation:scene.地点||'地点待明确',

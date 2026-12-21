@@ -47,6 +47,11 @@ describe('custom status data and backup-safe configuration',()=>{
   expect(cleanCustomStatusConfig({...config,appendToStory:false}).appendToStory).toBeUndefined();
   expect(()=>cleanCustomStatusConfig({...config,appendToStory:'yes' as any})).toThrow();
  });
+ it('stores a global all-status-bars body-tail switch on the save config',()=>{
+  const config=cleanCustomStatusConfig({enabled:true,showSidebar:true,showFloors:true,appendAllToStory:true,skin:'native',fields:[],panels:[{id:'ship',name:'飞船',config:{enabled:true,showSidebar:true,showFloors:true,skin:'native',fields:[{id:'fuel',path:'/custom/ship/fuel',label:'燃料',kind:'number'}]}}]});
+  expect(config.appendAllToStory).toBe(true);
+  expect(cleanCustomStatusConfig(config).appendAllToStory).toBe(true);
+ });
  it('round-trips the active status configuration and initialized fields through a save backup',()=>{
   const session=newSession('状态测试',{name:'玩家',appearance:'',personality:'',background:''},'');
   const clean=cleanCustomStatusConfig(config);session.customStatusConfig=clean;session.initial.variables=initializeCustomStatusVariables(session.initial.variables,clean.fields);
