@@ -10,8 +10,9 @@ function staticTemplate(template:string){
   if(!/\$\d+|\$<[^<>]+>|\{\{match\}\}/i.test(template))return false;
   const marked=template.replace(slot,'\x00');
   const body=marked.replace(/<style>[^<\x00]*<\/style>/gi,'');
-  const tag=/<\/?(?:div|span|section|article|header|footer|aside|main|p|h[1-6]|blockquote|strong|em|b|i|small|ul|ol|li|br|hr|table|thead|tbody|tr|td|th)(?:\s+(?:class|id|style|title)\s*=\s*(?:"[^"<>\x00]*"|'[^'<>\x00]*'))*\s*\/?>/gi;
-  return !body.replace(tag,'').includes('<') && /<[a-z]/i.test(body);
+  const tag=/<\/?(?:div|span|section|article|header|footer|aside|main|p|h[1-6]|blockquote|strong|em|b|i|small|ul|ol|li|br|hr|table|thead|tbody|tr|td|th|details|summary|dl|dt|dd|progress|meter|figure|figcaption|svg|path|circle|rect|line|polyline|polygon)(?:\s+(?:class|id|style|title|open|viewBox|d|fill|stroke|stroke-width|cx|cy|r|x|y|width|height|points|value|max|low|high|optimum|role|aria-label)\s*=\s*(?:"[^"<>\x00]*"|'[^'<>\x00]*'))*\s*\/?>/gi;
+  const withBooleanAttrs=body.replace(/\s+(?:open|hidden|reversed|multiple|controls|loop|muted|autoplay)(?=[\s/>])/gi,'');
+  return !withBooleanAttrs.replace(tag,'').includes('<') && /<[a-z]/i.test(body);
 }
 function escapeText(text:string){return text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');}
 function expand(rule:RegexRule,context:RegexContext,args:any[]){

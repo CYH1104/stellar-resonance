@@ -1,4 +1,4 @@
-export interface RegexRule {id:string;setId?:string;scriptName:string;findRegex:string;replaceString:string;trimStrings:string[];placement:number[];disabled:boolean;markdownOnly:boolean;promptOnly:boolean;runOnEdit:boolean;substituteRegex:number;minDepth:number|null;maxDepth:number|null}
+export interface RegexRule {id:string;setId?:string;allowSandboxHtml?:boolean;scriptName:string;findRegex:string;replaceString:string;trimStrings:string[];placement:number[];disabled:boolean;markdownOnly:boolean;promptOnly:boolean;runOnEdit:boolean;substituteRegex:number;minDepth:number|null;maxDepth:number|null}
 export function cleanRegexRules(value:unknown):RegexRule[]{
   if(value===undefined)return [];
   if(!Array.isArray(value)||value.length>500)throw Error('正则规则最多500条');
@@ -6,7 +6,7 @@ export function cleanRegexRules(value:unknown):RegexRule[]{
     if(!r||typeof r!=='object'||typeof r.findRegex!=='string'||r.findRegex.length>10000||typeof r.replaceString!=='string'||r.replaceString.length>100000)throw Error('正则查找或替换内容不正确');
     const placements=Array.isArray(r.placement)?r.placement:String(r.placement??2).split(',');
     const depth=(n:unknown)=>n===null||n===undefined||n===''?null:Number.isInteger(Number(n))&&Number(n)>=-1&&Number(n)<=100000?Number(n):null;
-    return {id:typeof r.id==='string'?r.id:crypto.randomUUID(),...(typeof r.setId==='string'?{setId:r.setId}:{}),scriptName:String(r.scriptName||'未命名正则').slice(0,200),findRegex:r.findRegex,replaceString:r.replaceString,trimStrings:(Array.isArray(r.trimStrings)?r.trimStrings:typeof r.trimStrings==='string'?r.trimStrings.split(/\s+/):[]).filter((s:unknown)=>typeof s==='string'&&s.length).slice(0,100),placement:[...new Set<number>(placements.map(Number).filter((n:number)=>[1,2,3,5,6,7].includes(n)))],disabled:r.disabled===true,markdownOnly:r.markdownOnly===true,promptOnly:r.promptOnly===true,runOnEdit:r.runOnEdit===true,substituteRegex:[0,1,2].includes(Number(r.substituteRegex))?Number(r.substituteRegex):0,minDepth:depth(r.minDepth),maxDepth:depth(r.maxDepth)};
+    return {id:typeof r.id==='string'?r.id:crypto.randomUUID(),...(typeof r.setId==='string'?{setId:r.setId}:{}),...(r.allowSandboxHtml===true?{allowSandboxHtml:true}:{}),scriptName:String(r.scriptName||'未命名正则').slice(0,200),findRegex:r.findRegex,replaceString:r.replaceString,trimStrings:(Array.isArray(r.trimStrings)?r.trimStrings:typeof r.trimStrings==='string'?r.trimStrings.split(/\s+/):[]).filter((s:unknown)=>typeof s==='string'&&s.length).slice(0,100),placement:[...new Set<number>(placements.map(Number).filter((n:number)=>[1,2,3,5,6,7].includes(n)))],disabled:r.disabled===true,markdownOnly:r.markdownOnly===true,promptOnly:r.promptOnly===true,runOnEdit:r.runOnEdit===true,substituteRegex:[0,1,2].includes(Number(r.substituteRegex))?Number(r.substituteRegex):0,minDepth:depth(r.minDepth),maxDepth:depth(r.maxDepth)};
   });
 }
 export function importRegexRules(raw:any,setId?:string):RegexRule[]{
@@ -46,7 +46,7 @@ export function captureValue(r:RegexRule,context:RegexContext,args:any[],n:strin
 export function applyRegexRules(text:string,rules:RegexRule[],context:RegexContext){
   const errors:string[]=[];let output=text;
   for(const r of rules){
-    if(!ruleApplies(r,context)||context.scope==='display'&&context.placement!==7&&injectsHtml(r))continue;
+    if(!ruleApplies(r,context)||context.scope==='display'&&context.placement!==7&&injectsHtml(r)&&!(context.placement===2&&r.allowSandboxHtml))continue;
     try{
       const pattern=rulePattern(r,context);
       const before=output;let replacementSize=0;

@@ -7,7 +7,7 @@ export const MAX_THEATER_LIBRARY=100;
 const maxRules=500;
 const entryKeys=new Set(['id','theater','regexRules']);
 const theaterKeys=new Set(['version','title','kind','instruction','templateId']);
-const regexKeys=new Set(['id','setId','scriptName','findRegex','replaceString','trimStrings','placement','disabled','markdownOnly','promptOnly','runOnEdit','substituteRegex','minDepth','maxDepth']);
+const regexKeys=new Set(['id','setId','allowSandboxHtml','scriptName','findRegex','replaceString','trimStrings','placement','disabled','markdownOnly','promptOnly','runOnEdit','substituteRegex','minDepth','maxDepth']);
 
 function assertPlain(value:unknown,message:string):Record<string,unknown>{
   if(!value||typeof value!=='object'||Array.isArray(value))throw new Error(message);

@@ -20,6 +20,10 @@ it('accepts unrelated structures, named groups, trims and escaped text',()=>{
  expect(styles('【题!=A&B】',other)[0].html).toBe('<section style="color:red">&lt;姓名&gt; 题 A&amp;B</section>');
  expect(styles('早安',{findRegex:'早安',replaceString:'<p>{{match}}</p>'})[0].html).toBe('<p>早安</p>');
 });
+it('accepts folded status markup and static SVG but rejects active or external markup',()=>{
+ expect(styles('【状态：稳定】',{findRegex:'【(.*?)】',replaceString:'<details open><summary>$1</summary><progress value="4" max="8"></progress><svg viewBox="0 0 8 8"><circle cx="4" cy="4" r="3" fill="gold"></circle></svg></details>'})).toHaveLength(1);
+ for(const replaceString of ['<details onclick="run()"><summary>$1</summary></details>','<svg><foreignObject>$1</foreignObject></svg>','<img src="https://example.test/x.png" alt="$1">'])expect(styles('【状态】',{findRegex:'【(.*?)】',replaceString})).toEqual([]);
+});
 it('requires eligible visible prose and data in text nodes',()=>{
  const text='<memo>甲</memo>';
  for(const change of [{disabled:true},{maxDepth:0},{minDepth:2},{placement:[1]},{markdownOnly:false,promptOnly:true},{findRegex:'('}])expect(styles(text,change)).toEqual([]);

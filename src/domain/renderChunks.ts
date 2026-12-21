@@ -33,7 +33,7 @@ export interface RenderChunk {kind:'html'|'story';text:string}
 /** Extract balanced local HTML while keeping surrounding prose in the story renderer. */
 function localChunks(source:string):RenderChunk[]{
  const chunks:RenderChunk[]=[];
- const startTag=/<(?:div|span|style|section|article|table|details|p|img|svg|button|h[1-6])\b[^>]*>/gi;
+ const startTag=/<(?:div|span|style|section|article|table|details|p|img|svg|button|h[1-6]|figure|blockquote|header|footer|aside|main|dl|ul|ol|pre)\b[^>]*>/gi;
  const tags=/<\/?([a-z][\w:-]*)\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
  const voids=new Set(['area','br','col','hr','img','input','link','meta','source','wbr']);
  let cursor=0,match:RegExpExecArray|null;

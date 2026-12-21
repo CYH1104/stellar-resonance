@@ -21,6 +21,7 @@ import {projectCharacterFacts} from './characterFacts.ts';
 import {recordReplayIssue,clearReplayIssues} from './stateReplay.ts';
 import {sourceFor,taskFor,textHash,validateLedgerMetadata} from './memoryLedger.ts';
 import {cleanRegexRules} from './regex.ts';
+import {cleanCustomStatusConfig} from './customStatus.ts';
 import {newDynamicActor,validActorId} from './dynamicActors.ts';
 import {validAffinity} from './affinity.ts';
 import {unwrapStoryTags} from './storyMarkup.ts';
@@ -435,6 +436,7 @@ export function parseBackup(text: string): Snapshot {
     if(s.worldbookIds!==undefined)s.worldbookIds=cleanWorldbookIds(s.worldbookIds);
     s.theaterSettings=cleanTheaters(s.theaterSettings===undefined?value.preferences.theaters:s.theaterSettings);
     if(s.worldbookEntryStates!==undefined)s.worldbookEntryStates=cleanWorldbookEntryStates(s.worldbookEntryStates);
+    if(s.customStatusConfig!==undefined)s.customStatusConfig=cleanCustomStatusConfig(s.customStatusConfig);
     for (const a of [s.initial.player, ...s.initial.characters]) {
       if (!a || typeof a.id !== 'string' || typeof a.name !== 'string' || (a.energy!==undefined&&!bounded(a.energy)) || (a.focus!==undefined&&!bounded(a.focus)) || (a.affinity!==undefined&&!affinityValue(a.affinity)) || typeof a.present !== 'boolean') throw new Error('初始状态不合法');
       actorPatch({ mentalPowerLevel:a.mentalPowerLevel,name: a.name, primaryGender: a.primaryGender, secondaryGender: a.secondaryGender,identity:a.identity,ability:a.ability, innerThought: a.innerThought,spiritAnimal:a.spiritAnimal,spiritThought:a.spiritThought, affinity: a.affinity, present: a.present });

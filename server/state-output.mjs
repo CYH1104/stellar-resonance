@@ -17,6 +17,11 @@ export function normalizeStateFields(value,warn){
 export function outputManifest(state,options={}){
  const sceneSchema=Object.fromEntries(Object.values(scenePaths).map(path=>[path,{type:'string',clearable:false}]));
  const schema={};const visit=(v,path)=>{if(object(v)){for(const [k,x]of Object.entries(v))if(!k.startsWith('_'))visit(x,path+'/'+k.replace(/~/g,'~0').replace(/\//g,'~1'));}else schema[path]={type:Array.isArray(v)?'array':typeof v,clearable:false};};visit(state?.variables||{},'/custom');
+ for(const field of options.customStatusConfig?.fields||[]){
+  if(!object(field)||typeof field.path!=='string'||!field.path.startsWith('/custom/')||field.path.startsWith('/custom/时间地点/')||field.path.startsWith('/custom/终端码/')||pointer(field.path).some(k=>k.startsWith('_')))continue;
+  const type={number:'number',progress:'number',text:'string',boolean:'boolean',enum:'string',tags:'array',list:'array'}[field.kind];
+  if(type)schema[field.path]={type,clearable:true,...(Array.isArray(field.options)?{options:field.options}:{}),...(typeof field.min==='number'?{min:field.min}:{}),...(typeof field.max==='number'?{max:field.max}:{})};
+ }
  return {schemaVersion:'state-output-v1',requestId:options.requestId||'local-test',registeredCharacters:(state?.characters||[]).map(c=>({id:c.id,name:c.name,present:c.present,spiritAnimal:c.spiritAnimal,affinity:c.affinity,affinityInitialized:typeof c.affinity==='number'})),requiredPlayerFields:state?.player?.spiritAnimal?['spiritThought']:[],requiredCharacterFields:['affinity','relationship','innerThought'],spiritRequiredIds:(state?.characters||[]).filter(c=>c.present&&c.spiritAnimal).map(c=>c.id),affinityRange:{min:-100,max:100},newCharacterAffinity:"infer-from-persona-and-worldbooks",uninitializedAffinityIds:(state?.characters||[]).filter(c=>c.affinity===undefined).map(c=>c.id),affinityIncreaseGuidance:{usualDeltas:[0.5,1],preferredMax:3,hardPerTurnCap:false},affinityDecreaseGuidance:{hardPerTurnCap:false},enabledTheaterSlots:(options.theaterSettings||[]).filter(t=>t.enabled!==false).map(t=>t.slot),customVariableSchema:{...schema,...sceneSchema,...Object.fromEntries(terminalCodeIds(state).map(id=>[terminalCodePath(id),{type:'string',clearable:false}]))},...(options.repairPlan?{repairOnly:options.repairPlan}:{})};
 }
 /** V1 is converted once to existing absolute snapshots. No second affinity patch. */
@@ -83,15 +88,19 @@ export function adaptStateOutput(raw,state,options,warn){
   try{
    if(!Array.isArray(custom)||options.repairPlan&&custom.some(u=>!options.repairPlan.customPaths?.includes(u?.path)))throw Error();const ops=[],manifest=outputManifest(state,options);
    for(const u of custom){
-    if(!object(u)||!manifest.customVariableSchema[u.path]||pointer(u.path).some(k=>k.startsWith('_'))||!reason(u.reason)||Object.keys(u).some(k=>!['path','action','value','delta','reason'].includes(k)))throw Error();
+    if(!object(u)||!manifest.customVariableSchema[u.path]||pointer(u.path).some(k=>k.startsWith('_'))||!reason(u.reason)||Object.keys(u).some(k=>!['path','action','value','delta','index','reason'].includes(k)))throw Error();
     const sceneKey=Object.keys(scenePaths).find(key=>scenePaths[key]===u.path);
     const codeId=terminalCodeIds(state).find(id=>terminalCodePath(id)===u.path);
     const current=codeId?(terminalCodeBindings(state)[codeId]||''):sceneKey?storyScene(state)[sceneKey]:readPath(dataFromState(state).stat_data,u.path);
     if(sceneKey&&u.action==='set'&&!validSceneValue(u.path,u.value))throw Error();
     if(codeId&&u.action==='set'&&u.value!==current&&u.value!==''&&(typeof options.prose!=='string'||!(typeof u.value==='string'&&/^\d{11}$/.test(u.value)&&new RegExp('(?:^|[^0-9])'+u.value+'(?![0-9])').test(options.prose))))throw Error();
-    if(u.action==='keep'){if('value'in u||'delta'in u)throw Error();continue;}
-    if(u.action==='set'&&!('delta'in u)&&typeof current===typeof u.value&&Array.isArray(current)===Array.isArray(u.value))ops.push({op:'replace',path:u.path,value:u.value});
-    else if(u.action==='delta'&&!('value'in u)&&typeof current==='number'&&typeof u.delta==='number'&&Number.isFinite(u.delta))ops.push({op:'delta',path:u.path,value:u.delta});
+    const schema=manifest.customVariableSchema[u.path],validValue=value=>schema.type==='array'?Array.isArray(value)&&value.length<=100&&value.every(item=>typeof item==='string'&&item.length<=200):schema.type==='number'?typeof value==='number'&&Number.isFinite(value)&&(schema.min===undefined||value>=schema.min)&&(schema.max===undefined||value<=schema.max):schema.type==='string'?typeof value==='string'&&value.length<=2000&&(!schema.options||schema.options.includes(value)):schema.type==='boolean'?typeof value==='boolean':false;
+    if(u.action==='keep'){if('value'in u||'delta'in u||'index'in u)throw Error();continue;}
+    if(u.action==='set'&&!('delta'in u)&&!('index'in u)&&validValue(u.value)&&(current===undefined||typeof current===typeof u.value&&Array.isArray(current)===Array.isArray(u.value)))ops.push({op:current===undefined?'add':'replace',path:u.path,value:u.value});
+    else if(u.action==='delta'&&!('value'in u)&&!('index'in u)&&schema.type==='number'&&typeof current==='number'&&typeof u.delta==='number'&&Number.isFinite(u.delta))ops.push({op:'delta',path:u.path,value:u.delta});
+    else if(u.action==='clear'&&!('value'in u)&&!('delta'in u)&&!('index'in u)&&schema.clearable===true&&current!==undefined)ops.push({op:'remove',path:u.path});
+    else if(u.action==='add'&&!('delta'in u)&&!('index'in u)&&schema.type==='array'&&Array.isArray(current)&&typeof u.value==='string'&&u.value.length<=200)ops.push({op:'add',path:u.path+'/-',value:u.value});
+    else if(u.action==='remove'&&!('delta'in u)&&!('value'in u)&&schema.type==='array'&&Array.isArray(current)&&Number.isInteger(u.index)&&u.index>=0&&u.index<current.length)ops.push({op:'remove',path:u.path+'/'+u.index});
     else throw Error();
    }
    if(ops.length){applyMvu(state,ops);out.mvu=ops;}

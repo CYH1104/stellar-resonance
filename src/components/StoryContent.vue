@@ -9,7 +9,7 @@ import {outputParsingTags,type OutputParsing} from '../domain/outputParsing';
 import {runRegex} from '../domain/regexRunner';
 import {builtinOutput} from '../domain/builtinOutput';
 import {type HtmlRenderContext} from '../domain/htmlRendering';
-import {type RegexRule,type RegexContext} from '../domain/regex';
+import {type RegexRule,type RegexContext,ruleApplies} from '../domain/regex';
 import {storyBlocks} from '../domain/storyMarkup';
 import {committedRenderText,renderChunks} from '../domain/renderChunks';
 const props=defineProps<{text:string;streaming?:boolean;placeholder?:string;regexRules?:RegexRule[];regexContext?:RegexContext;highlighted?:boolean;htmlContext?:HtmlRenderContext;outputParsing?:OutputParsing}>();
@@ -25,7 +25,8 @@ watch(renderSignature,(signature,previousSignature,cleanup)=>{const next=JSON.pa
 },{immediate:true});
 // A worker result belongs to its input prefix, never to subsequently received text.
 const visibleText=computed(()=>formatted.value!==undefined&&cleanText.value.startsWith(formattedInput)?formatted.value.text+cleanText.value.slice(formattedInput.length):cleanText.value);
-const normalized=computed(()=>builtinOutput(visibleText.value,props.streaming,true));
+const allowSandboxHtml=computed(()=>!!props.regexRules?.some(rule=>rule.allowSandboxHtml&&ruleApplies(rule,props.regexContext||{placement:2,scope:'display'})));
+const normalized=computed(()=>builtinOutput(visibleText.value,props.streaming,true,allowSandboxHtml.value));
 const chunks=computed(()=>{
   const parts:{kind:'html'|'story'|'style';text:string}[]=[];
   for(const [index,chunk] of renderChunks(normalized.value.prose,true).entries()){

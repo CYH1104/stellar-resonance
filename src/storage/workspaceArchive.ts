@@ -3,6 +3,7 @@ import {accountStorage,accountDatabase} from './accountScope';
 import {cleanBackupArchive,cleanBackupPersona,type BackupArchive,type BackupPersona} from '../domain/backupArchive';
 import {refreshLocalCharacterImages} from '../app/localCharacterImages';
 import {refreshNicknameImages} from '../app/localNicknameImages';
+import {CustomStatusLibrary} from './customStatusLibrary';
 
 const metadata={updateLogDismissedOn:'academy:update-log-dismissed:v1',masterPersona:'academy:master-persona:v1',homeImageFileId:'academy:master-image-file',hiddenPersonaSessionIds:'academy:persona-hidden-sessions:v1',nicknameImages:'terminal-nickname-images',characterImages:'character-images'} as const;
 const baselines=new WeakMap<BackupArchive,{revision:string;metadata:string}>();
@@ -25,8 +26,9 @@ export async function collectWorkspaceArchive(newGameDraft?:BackupArchive['newGa
 
 /** Apply independently stored archives with a rollback handle for the workspace transaction. */
 export async function applyWorkspaceArchive(source:BackupArchive,mode:'replace'|'merge',preserveMedia=false,expected?:BackupArchive):Promise<{undo:()=>Promise<void>}>{
- const next=cleanBackupArchive(source),library=new PersonaLibrary(),before=await library.readBackupState(),meta=readMetadata(),scope=accountDatabase('backup');
+ const next=cleanBackupArchive(source),library=new PersonaLibrary(),before=await library.readBackupState(),meta=readMetadata(),scope=accountDatabase('backup'),statusLibrary=new CustomStatusLibrary(),statusBefore=await statusLibrary.list();
  const baseline=expected&&baselines.get(expected);if(baseline&&(baseline.revision!==before.revision||baseline.metadata!==JSON.stringify(meta)))throw Error('备份后人设或设置已被其他页面修改，恢复已停止。');
+ if(expected?.customStatusTemplates&&JSON.stringify(expected.customStatusTemplates)!==JSON.stringify(statusBefore))throw Error('备份后状态栏模板已被其他页面修改，恢复已停止。');
  let files=before.files,draft=before.draft;
  const personaIds=new Map<string,string>();
  if(next.personas){
@@ -56,15 +58,16 @@ export async function applyWorkspaceArchive(source:BackupArchive,mode:'replace'|
   values[metadata[field]]=value===null?null:field==='homeImageFileId'?value:JSON.stringify(value);
  }
  const writeMetadata=(value:Record<string,string|null>)=>{for(const [key,text] of Object.entries(value))if(text===null)accountStorage.removeItem(key);else accountStorage.setItem(key,text);notify();};
- const stamp=personaLibraryStamp(before.files,before.draft);let applied=false,appliedRevision='',metadataCommitted=false;
+ const stamp=personaLibraryStamp(before.files,before.draft);let applied=false,appliedRevision='',metadataCommitted=false,statusApplied=false;
  const undo=async()=>{
   if(scope!==accountDatabase('backup'))throw Error('账号已改变，恢复已停止。');
   if(metadataCommitted&&JSON.stringify(values)!==JSON.stringify(readMetadata()))throw Error('恢复后的设置已被其他页面修改，已停止自动回退。');
   if(applied){await library.replace(before.files,before.draft,personaLibraryStamp(files,draft),appliedRevision);applied=false;}
+  if(statusApplied){await statusLibrary.replaceAll(statusBefore);statusApplied=false;}
   writeMetadata(meta);
  };
  try{
   if(scope!==accountDatabase('backup')||JSON.stringify(meta)!==JSON.stringify(readMetadata()))throw Error('设置已被其他页面修改，请重试。');
-  appliedRevision=await library.replace(files,draft,stamp,before.revision);applied=true;writeMetadata(values);metadataCommitted=true;return {undo};
+  appliedRevision=await library.replace(files,draft,stamp,before.revision);applied=true;if(next.customStatusTemplates!==undefined){if(mode==='merge')await statusLibrary.merge(next.customStatusTemplates);else await statusLibrary.replaceAll(next.customStatusTemplates);statusApplied=true;}writeMetadata(values);metadataCommitted=true;return {undo};
  }catch(error){if(applied)await undo();throw error;}
 }

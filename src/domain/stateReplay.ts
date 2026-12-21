@@ -13,7 +13,7 @@ export function recordReplayIssue(session:Session,turn:Turn,variant:Variant,stag
   // Only known local validation messages are retained, never arbitrary upstream output.
   const message=error instanceof Error&&/^(?:MVU|状态|变量|人物|角色|好感|旧版|事件|骰|论坛|日记|精神体|新角色)/u.test(error.message)?error.message.replace(/[\r\n]/g,' ').slice(0,180):'本轮数据未通过校验';
   const context=error as {fieldPath?:unknown;actorId?:unknown}|undefined;
-  const fieldPath=typeof context?.fieldPath==='string'&&/^\/(?:player|characters)\/[\p{L}\p{N}_.:\/~\-]{1,200}$/u.test(context.fieldPath)?context.fieldPath:undefined;
+  const fieldPath=typeof context?.fieldPath==='string'&&/^\/(?:player|characters|custom)\/[\p{L}\p{N}_.:\/~\-]{1,200}$/u.test(context.fieldPath)?context.fieldPath:undefined;
   const actorId=typeof context?.actorId==='string'&&/^[\p{L}\p{N}_.:\-]{1,128}$/u.test(context.actorId)?context.actorId:undefined;
   const entry={turnId:turn.id,variantId:variant.id,round:session.turns.indexOf(turn)+1,stage,message,characters:variant.outcome?.characters?.length||0,present:variant.outcome?.characters?.filter(c=>c.present===true).length||0,...(fieldPath?{fieldPath}:{}),...(actorId?{actorId}:{})};
   if(entries.some(e=>e.turnId===entry.turnId&&e.variantId===entry.variantId&&e.stage===stage&&e.message===message))return;

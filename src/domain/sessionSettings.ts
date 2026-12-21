@@ -2,6 +2,7 @@ import type {Preferences,Session,TheaterSetting} from './contracts';
 import type {Worldbook} from './worldbooks';
 import {cleanWorldbookIds} from './worldbooks.ts';
 import {cleanTheaters,defaultTheaters} from './theaters.ts';
+import {cleanCustomStatusConfig,initializeCustomStatusVariables,type CustomStatusConfig} from './customStatus.ts';
 
 export type WorldbookEntryStates=NonNullable<Session['worldbookEntryStates']>;
 export type LoreSession=Pick<Session,'worldbookIds'|'worldbookEntryStates'>;
@@ -47,6 +48,7 @@ export interface SessionConfigurationChange {
  id:string;ids:string[];before?:string[];
  theaterSettings?:TheaterSetting[];beforeTheaterSettings?:TheaterSetting[];
  worldbookEntryStates?:WorldbookEntryStates;beforeWorldbookEntryStates?:WorldbookEntryStates;
+ customStatusConfig?:CustomStatusConfig;beforeCustomStatusConfig?:CustomStatusConfig;
 }
 /** Validate everything before writing; callers apply the returned patch only after the transaction succeeds. */
 export function sessionConfigurationPatch(session:Session,change:SessionConfigurationChange,preferences:Preferences):Partial<Session>{
@@ -62,6 +64,11 @@ export function sessionConfigurationPatch(session:Session,change:SessionConfigur
  if(change.worldbookEntryStates!==undefined){
   if(!equal(session.worldbookEntryStates||{},change.beforeWorldbookEntryStates||{}))throw Error('本存档世界书条目开关已改变，请重新编辑');
   patch.worldbookEntryStates=cleanWorldbookEntryStates(change.worldbookEntryStates);
+ }
+ if(change.customStatusConfig!==undefined){
+  if(!equal(session.customStatusConfig,change.beforeCustomStatusConfig))throw Error('本存档自定义状态设置已改变，请重新编辑');
+  patch.customStatusConfig=cleanCustomStatusConfig(change.customStatusConfig);
+  patch.initial={...session.initial,variables:initializeCustomStatusVariables(session.initial.variables,patch.customStatusConfig.fields) as Session['initial']['variables']};
  }
  return clone(patch);
 }

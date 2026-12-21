@@ -51,6 +51,21 @@ test('custom variable transaction rejects every operation on an unauthorized pat
  const p=payload();p.customUpdates=[{path:'/custom/score',action:'delta',delta:3,reason:'完成了本轮登记事项。'},{path:'/custom/not-registered',action:'set',value:9,reason:'试图写入未登记的路径。'}];const out=decode(p);assert.ok(out.stateUpdate.codes.includes('STATE_CUSTOM_REJECTED'));assert.equal(commit(session(),out).variables.score,2);
  p.customUpdates.pop();assert.equal(commit(session(),decode(p)).variables.score,5);
 });
+test('configured status fields initialize, clear and edit list entries under the same custom transaction',()=>{
+ const s=state();s.variables={status:{score:2,tags:['旧标签']}};
+ const customStatusConfig={fields:[{id:'score',path:'/custom/status/score',kind:'number',min:0,max:10},{id:'tags',path:'/custom/status/tags',kind:'tags'}]};
+ const p=payload();p.customUpdates=[
+  {path:'/custom/status/score',action:'set',value:5,reason:'正文明确记下了新的分数。'},
+  {path:'/custom/status/tags',action:'add',value:'新标签',reason:'正文添加了本轮标签。'},
+  {path:'/custom/status/tags',action:'remove',index:0,reason:'正文移除了过期标签。'},
+ ];
+ const out=decode(p,s,'',{...options,customStatusConfig});
+ assert.deepEqual(commit(session(s),out).variables,{status:{score:5,tags:['新标签']}});
+ p.customUpdates=[{path:'/custom/status/score',action:'clear',reason:'正文明确清空了该数值。'}];
+ const cleared=decode(p,s,'',{...options,customStatusConfig});assert.deepEqual(commit(session(s),cleared).variables,{status:{tags:['旧标签']}});
+ p.customUpdates=[{path:'/custom/status/score',action:'set',value:11,reason:'超出配置范围的数值不应接受。'}];
+ const rejected=decode(p,s,'',{...options,customStatusConfig});assert.ok(rejected.stateUpdate.codes.includes('STATE_CUSTOM_REJECTED'));assert.deepEqual(commit(session(s),rejected).variables,s.variables);
+});
 test('missing text variables are included in targeted repair without recalculating accepted affinity',()=>{
  const p=payload(row(1));delete p.characters[0].innerThought;const prior=decode(p),s=session(),effective=commit(s,prior),plan=missingRepairPlan(prior,effective,[],true,false);assert.deepEqual(plan.affinityIds,[]);assert.deepEqual(plan.textFields,{'npc-a':['innerThought']});
  const repair=payload(row(50));repair.characters[0].innerThought={action:'set',value:'现在我知道该如何回答了。'};
