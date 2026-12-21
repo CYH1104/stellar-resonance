@@ -40,6 +40,13 @@ describe('custom status data and backup-safe configuration',()=>{
   expect(initializeCustomStatusVariables({},customStatusFields(multi))).toEqual({ship:{fuel:0},base:{food:0}});
   expect(()=>cleanCustomStatusConfig({...multi,panels:[...multi.panels!,{id:'copy',name:'重复字段',config:{enabled:true,showSidebar:true,showFloors:true,skin:'native',fields:[{id:'same',path:'/custom/ship/fuel',label:'冲突',kind:'text'}]}}]})).toThrow();
  });
+ it('persists the body-tail choice and keeps it exclusive from sidebar and floor placement',()=>{
+  const config=cleanCustomStatusConfig({enabled:true,showSidebar:true,showFloors:true,appendToStory:true,skin:'native',fields:[{id:'fuel',path:'/custom/ship/fuel',label:'燃料',kind:'number'}]});
+  expect(config.appendToStory).toBe(true);
+  expect(cleanCustomStatusConfig(config).appendToStory).toBe(true);
+  expect(cleanCustomStatusConfig({...config,appendToStory:false}).appendToStory).toBeUndefined();
+  expect(()=>cleanCustomStatusConfig({...config,appendToStory:'yes' as any})).toThrow();
+ });
  it('round-trips the active status configuration and initialized fields through a save backup',()=>{
   const session=newSession('状态测试',{name:'玩家',appearance:'',personality:'',background:''},'');
   const clean=cleanCustomStatusConfig(config);session.customStatusConfig=clean;session.initial.variables=initializeCustomStatusVariables(session.initial.variables,clean.fields);

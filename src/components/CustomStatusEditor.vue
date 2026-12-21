@@ -22,6 +22,7 @@ async function exportTemplates(){try{const text=await new CustomStatusLibrary().
  <label><input v-model="draft.enabled" type="checkbox"> 启用自定义状态</label>
  <label><input v-model="draft.showSidebar" type="checkbox"> 显示在左侧状态栏</label>
  <label><input v-model="draft.showFloors" type="checkbox"> 显示在每轮回复</label>
+ <label><input v-model="draft.appendToStory" type="checkbox"> 输出到本轮正文末尾</label><p class="rail-note">勾选后按本轮已保存的状态渲染在正文下方，替代侧栏和逐轮状态面板显示；取消勾选则使用上方显示位置。</p>
  <label>显示方式<select v-model="draft.skin"><option value="native">标准卡片</option><option value="terminal">星穹终端</option><option value="glass">毛玻璃</option><option value="archive">档案风格</option><option value="html">自定义 HTML 沙箱皮肤</option></select></label>
  <label v-if="templates.length">本地模板库<select v-model="selectedTemplate"><option value="">选择状态栏模板</option><option v-for="template in templates" :key="template.id" :value="template.id">{{template.name}}</option></select><button type="button" :disabled="!selectedTemplate" @click="applyTemplate">套用模板</button></label>
  <div class="custom-status-editor-fields"><div v-for="(field,index) in draft.fields" :key="field.id" class="custom-status-edit-row">

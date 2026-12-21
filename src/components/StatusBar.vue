@@ -22,7 +22,7 @@ async function saveCustom(config:CustomStatusConfig){const session=props.w.activ
 <template>
   <section v-if="w.state" class="status-panel" aria-label="人物状态">
     <header class="rail-heading"><p class="eyebrow">MVU / 人物状态</p><button type="button" @click="editingCustom=true">管理状态面板</button></header>
-    <CustomStatusSection v-for="panel in customStatusPanels(w.active?.customStatusConfig).filter(row=>row.config.enabled&&row.config.showSidebar)" :key="panel.id" :title="panel.name" :session="w.active" :config="panel.config" :context="statusContext" editable :save="w.save" />
+    <CustomStatusSection v-for="panel in customStatusPanels(w.active?.customStatusConfig).filter(row=>row.config.enabled&&row.config.showSidebar&&!row.config.appendToStory)" :key="panel.id" :title="panel.name" :session="w.active" :config="panel.config" :context="statusContext" editable :save="w.save" />
     <CustomStatusManager v-if="editingCustom" :config="w.active?.customStatusConfig" :assist="w.assistCustomStatus" @close="editingCustom=false" @save="saveCustom" />
     <details class="actor-collapse player-collapse" open><summary class="theater-collapse-toggle"><span>玩家 · {{w.state.player.name}}</span><span class="collapse-sign" aria-hidden="true"></span></summary><ResizablePanel :preferences="w.preferences" panel-key="player" label="玩家状态卡" :default-height="380"><ActorCard :actor="w.state.player" :characters="met" player /></ResizablePanel></details>
     <div class="present-heading"><p class="eyebrow">在场角色</p></div>
