@@ -5,6 +5,7 @@ import {streamStory} from '../server/story-stream.mjs';
 import {newSession,stateAt,finishVariant,validateOutcome,migrateAffinitySession,backup,parseBackup,defaults} from '../src/domain/story.ts';
 import {missingRepairPlan} from '../src/domain/repairPlan.ts';
 import {mergeRepairOutcome} from '../src/domain/stateRepair.ts';
+import {outputManifest} from '../server/state-output.mjs';
 import {defaultTheaters} from '../src/domain/theaters.ts';
 const settings=defaultTheaters().map(t=>({...t,enabled:false}));
 const card={world:{name:'学院'},places:[],characters:[]};
@@ -54,6 +55,7 @@ test('custom variable transaction rejects every operation on an unauthorized pat
 test('configured status fields initialize, clear and edit list entries under the same custom transaction',()=>{
  const s=state();s.variables={status:{score:2,tags:['旧标签']},ship:{fuel:0}};
  const customStatusConfig={fields:[{id:'score',path:'/custom/status/score',kind:'number',min:0,max:10},{id:'tags',path:'/custom/status/tags',kind:'tags'}],panels:[{id:'ship',name:'飞船',config:{fields:[{id:'fuel',path:'/custom/ship/fuel',kind:'number',min:0,max:100}]}}]};
+ assert.deepEqual(outputManifest(s,{...options,customStatusConfig}).customStatusPanels.map(panel=>panel.name),['自定义状态','飞船']);
  const p=payload();p.customUpdates=[
   {path:'/custom/status/score',action:'set',value:5,reason:'正文明确记下了新的分数。'},
   {path:'/custom/status/tags',action:'add',value:'新标签',reason:'正文添加了本轮标签。'},

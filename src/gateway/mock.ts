@@ -39,6 +39,7 @@ export class MockGateway implements Gateway {
     await delay(100,signal);
     return task==='summary' ? [`章节摘要（演示）：${texts.join('；').slice(0,400)}`] : ['询问站点里有哪些公开设施。','请引导员介绍眼前的情况。','回顾刚才的约定。','观察接待站的环境。'];
   }
+  async customStatusDraft(description:string,_profile:Profile,_key:string,signal:AbortSignal){await delay(100,signal);return {name:'演示状态面板',config:{enabled:true,showSidebar:true,showFloors:true,skin:'native' as const,fields:[{id:'demo-note',path:'/custom/assistant/demo/note',label:'自定义记录',kind:'text' as const,guidance:'仅在剧情明确改变这项记录时更新。'}]}};}
   async embed(texts: string[], _profile: Profile, _key: string, signal: AbortSignal): Promise<number[][]> {
     await delay(70,signal);
     // Demo-only character hashing, explicitly labeled in the UI. This is NOT semantic embedding.
