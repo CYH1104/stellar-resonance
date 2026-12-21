@@ -58,13 +58,21 @@ describe('custom status data and backup-safe configuration',()=>{
  });
  it('validates AI supplied first values and saves them into the first rendered panel state',()=>{
   const session=newSession('初始状态测试',{name:'玩家',appearance:'',personality:'',background:''},''),preferences=defaults();
+  const blankConfig=cleanCustomStatusConfig({enabled:true,showSidebar:true,showFloors:true,skin:'native',fields:[],panels:[{id:'pregnancy',name:'孕育状态档案',config:{enabled:true,showSidebar:true,showFloors:true,skin:'native',fields:[
+   {id:'characters',path:'/custom/assistant/pregnancy/characters',label:'孕育角色',kind:'tags'},
+   {id:'details',path:'/custom/assistant/pregnancy/details',label:'孕育详情',kind:'text'},
+   {id:'risk',path:'/custom/assistant/pregnancy/risk',label:'风险情况',kind:'enum',options:['稳定','需观察']},
+   {id:'month',path:'/custom/assistant/pregnancy/month',label:'孕月',kind:'number',min:0,max:12}
+  ]}}]});
+  session.customStatusConfig=blankConfig;session.initial.variables=initializeCustomStatusVariables(session.initial.variables,customStatusFields(blankConfig));(session.initial.variables as any).assistant.pregnancy.month=4;
   const config=cleanCustomStatusConfig({enabled:true,showSidebar:true,showFloors:true,skin:'native',fields:[],panels:[{id:'pregnancy',name:'孕育状态档案',config:{enabled:true,showSidebar:true,showFloors:true,skin:'native',fields:[
    {id:'characters',path:'/custom/assistant/pregnancy/characters',label:'孕育角色',kind:'tags',initialValue:['卫锋','秦宸']},
    {id:'details',path:'/custom/assistant/pregnancy/details',label:'孕育详情',kind:'text',initialValue:'卫锋：9个月，胎儿1个；秦宸：2个月，胎儿1个。'},
-   {id:'risk',path:'/custom/assistant/pregnancy/risk',label:'风险情况',kind:'enum',options:['稳定','需观察'],initialValue:'稳定'}
+   {id:'risk',path:'/custom/assistant/pregnancy/risk',label:'风险情况',kind:'enum',options:['稳定','需观察'],initialValue:'稳定'},
+   {id:'month',path:'/custom/assistant/pregnancy/month',label:'孕月',kind:'number',min:0,max:12,initialValue:9}
   ]}}]});
-  const patch=sessionConfigurationPatch(session,{id:session.id,ids:[],before:[],customStatusConfig:config,beforeCustomStatusConfig:undefined},preferences);
-  expect(patch.initial?.variables).toEqual({assistant:{pregnancy:{characters:['卫锋','秦宸'],details:'卫锋：9个月，胎儿1个；秦宸：2个月，胎儿1个。',risk:'稳定'}}});
+  const patch=sessionConfigurationPatch(session,{id:session.id,ids:[],before:[],customStatusConfig:config,beforeCustomStatusConfig:blankConfig},preferences);
+  expect(patch.initial?.variables).toEqual({assistant:{pregnancy:{characters:['卫锋','秦宸'],details:'卫锋：9个月，胎儿1个；秦宸：2个月，胎儿1个。',risk:'稳定',month:4}}});
   expect(customStatusDisplay(config.panels![0].config.fields[1]!,(patch.initial?.variables as any).assistant.pregnancy.details)).toContain('9个月');
   expect(()=>cleanCustomStatusConfig({...config,panels:[{...config.panels![0]!,config:{...config.panels![0]!.config,fields:[{id:'fuel',path:'/custom/ship/fuel',label:'燃料',kind:'progress',min:0,max:100,initialValue:101}]}}]})).toThrow();
  });

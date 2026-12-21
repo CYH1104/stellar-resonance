@@ -83,8 +83,8 @@ export function initializeCustomStatusVariables(variables:Record<string,unknown>
  for(const field of fields){
   const path=parts(field.path);let node:Record<string,unknown>=next;
   for(const key of path.slice(0,-1)){if(node[key]===undefined)node[key]={};if(!object(node[key]))throw Error(field.label+' 的状态路径与已有变量冲突');node=node[key] as Record<string,unknown>;}
-  const leaf=path.at(-1)!;
-  if(node[leaf]===undefined)node[leaf]=field.initialValue!==undefined?cleanCustomStatusValue(field,field.initialValue):field.kind==='number'||field.kind==='progress'?field.min??(field.max!==undefined&&field.max<0?field.max:0):field.kind==='boolean'?false:field.kind==='tags'||field.kind==='list'?[]:field.kind==='enum'?field.options?.[0]||'':'';
+  const leaf=path.at(-1)!,defaultValue=field.kind==='number'||field.kind==='progress'?field.min??(field.max!==undefined&&field.max<0?field.max:0):field.kind==='boolean'?false:field.kind==='tags'||field.kind==='list'?[]:field.kind==='enum'?field.options?.[0]||'':'';
+  if(node[leaf]===undefined||field.initialValue!==undefined&&JSON.stringify(node[leaf])===JSON.stringify(defaultValue))node[leaf]=field.initialValue!==undefined?cleanCustomStatusValue(field,field.initialValue):defaultValue;
   cleanCustomStatusValue(field,node[leaf]);
  }
  return next as Record<string,Json>;
