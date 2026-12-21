@@ -5,6 +5,7 @@ import {cleanCustomStatusConfig,customStatusDisplay,customStatusFields,customSta
 import {CustomStatusLibrary,customStatusLibraryDatabase} from '../src/storage/customStatusLibrary';
 import {backup,defaults,newSession,parseBackup} from '../src/domain/story';
 import {cleanBackupArchive,cloudBackupArchive} from '../src/domain/backupArchive';
+import {sessionConfigurationPatch} from '../src/domain/sessionSettings';
 
 const config={enabled:true,showSidebar:true,showFloors:true,skin:'native' as const,fields:[
  {id:'hp',path:'/custom/status/hp',label:'体力',kind:'progress' as const,min:0,max:100},
@@ -54,6 +55,18 @@ describe('custom status data and backup-safe configuration',()=>{
  });
  it('shows an explicit pending label for empty AI-created text fields',()=>{
   expect(customStatusDisplay({id:'pregnancy',path:'/custom/status/pregnancy',label:'孕育情况',kind:'text'},'')).toBe('尚未记录');
+ });
+ it('validates AI supplied first values and saves them into the first rendered panel state',()=>{
+  const session=newSession('初始状态测试',{name:'玩家',appearance:'',personality:'',background:''},''),preferences=defaults();
+  const config=cleanCustomStatusConfig({enabled:true,showSidebar:true,showFloors:true,skin:'native',fields:[],panels:[{id:'pregnancy',name:'孕育状态档案',config:{enabled:true,showSidebar:true,showFloors:true,skin:'native',fields:[
+   {id:'characters',path:'/custom/assistant/pregnancy/characters',label:'孕育角色',kind:'tags',initialValue:['卫锋','秦宸']},
+   {id:'details',path:'/custom/assistant/pregnancy/details',label:'孕育详情',kind:'text',initialValue:'卫锋：9个月，胎儿1个；秦宸：2个月，胎儿1个。'},
+   {id:'risk',path:'/custom/assistant/pregnancy/risk',label:'风险情况',kind:'enum',options:['稳定','需观察'],initialValue:'稳定'}
+  ]}}]});
+  const patch=sessionConfigurationPatch(session,{id:session.id,ids:[],before:[],customStatusConfig:config,beforeCustomStatusConfig:undefined},preferences);
+  expect(patch.initial?.variables).toEqual({assistant:{pregnancy:{characters:['卫锋','秦宸'],details:'卫锋：9个月，胎儿1个；秦宸：2个月，胎儿1个。',risk:'稳定'}}});
+  expect(customStatusDisplay(config.panels![0].config.fields[1]!,(patch.initial?.variables as any).assistant.pregnancy.details)).toContain('9个月');
+  expect(()=>cleanCustomStatusConfig({...config,panels:[{...config.panels![0]!,config:{...config.panels![0]!.config,fields:[{id:'fuel',path:'/custom/ship/fuel',label:'燃料',kind:'progress',min:0,max:100,initialValue:101}]}}]})).toThrow();
  });
  it('round-trips the active status configuration and initialized fields through a save backup',()=>{
   const session=newSession('状态测试',{name:'玩家',appearance:'',personality:'',background:''},'');

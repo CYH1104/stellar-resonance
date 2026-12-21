@@ -1,6 +1,7 @@
 import type {UpdateEntry} from '../domain/updateLog';
 /** User-facing release history. New releases add a dated, channel-scoped entry here. */
 export const updateEntries:UpdateEntry[]=[
+ {id:'20261222-custom-status-initial-values',date:'2026-12-22',title:'自定义状态栏首屏填入已知值',channels:['test'],items:['AI 生成状态栏时可把需求中明确写出的数值、文字、选项与列表填入首屏；未提供的值仍留空。','保存时校验字段类型、范围和选项，后续状态继续由剧情 MVU 更新。']},
  {id:'20261221-ai-assist-api',date:'2026-12-22',title:'统一 AI帮我写 接口',channels:['test'],items:['人设、NPC、自定义状态栏和新存档开场白的设定辅助统一使用 API 设置中的「AI帮我写」接口。','图片生成仍使用独立图片 API。']},
  {id:'20261221-custom-status-panels',date:'2026-12-22 02:23',title:'自定义状态面板与 AI 辅助配置',channels:['test'],items:['保留原有玩家和在场角色状态卡，可在每份存档新建多个独立状态面板，分别配置字段、样式及侧栏／逐轮显示。','AI 辅助填写统一使用「AI帮我写」接口设计字段；生成后若已有明确剧情证据，状态协议会补齐尚空的 MVU 状态值。','一个总开关可将玩家、在场角色和启用的自定义状态面板统一显示在每轮正文末尾，关闭后恢复原位置。']},
  {id:'20261221-stickers-custom-status',date:'2026-12-21 22:24',title:'终端表情修复与自定义状态栏',channels:['test'],items:['终端新增 240 款内置表情，支持浏览器缓存、服务端图片代理和直连回退。','每份存档可配置 MVU 自定义字段、侧栏与逐轮状态卡，支持手动微调、多个卡片皮肤和隔离 HTML。','状态字段、历史回放和存档备份保持一致；本地模板库可跨账号共享并导入导出。','正文折叠状态卡、静态 SVG 和 HTML 正则沙箱支持按规则启用。']},

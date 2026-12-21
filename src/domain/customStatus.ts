@@ -2,12 +2,12 @@ import type {Json} from './mvu.ts';
 
 export type CustomStatusValueKind='number'|'progress'|'text'|'boolean'|'enum'|'tags'|'list';
 export type CustomStatusSkin='native'|'terminal'|'glass'|'archive'|'html';
-export interface CustomStatusField {id:string;path:string;label:string;kind:CustomStatusValueKind;min?:number;max?:number;options?:string[];unit?:string;guidance?:string;}
+export interface CustomStatusField {id:string;path:string;label:string;kind:CustomStatusValueKind;min?:number;max?:number;options?:string[];unit?:string;guidance?:string;initialValue?:Json;}
 export interface CustomStatusConfig {enabled:boolean;showSidebar:boolean;showFloors:boolean;appendAllToStory?:boolean;appendToStory?:boolean;fields:CustomStatusField[];skin:CustomStatusSkin;html?:string;panels?:CustomStatusPanel[];}
 export interface CustomStatusPanel {id:string;name:string;config:CustomStatusConfig}
 export interface CustomStatusTemplate {id:string;name:string;config:CustomStatusConfig}
 const allowed=new Set(['enabled','showSidebar','showFloors','appendAllToStory','appendToStory','fields','skin','html','panels']);
-const fieldAllowed=new Set(['id','path','label','kind','min','max','options','unit','guidance']);
+const fieldAllowed=new Set(['id','path','label','kind','min','max','options','unit','guidance','initialValue']);
 const forbidden=new Set(['__proto__','prototype','constructor']);
 const reserved=new Set(['时间地点','终端码']);
 const kinds=new Set<CustomStatusValueKind>(['number','progress','text','boolean','enum','tags','list']);
@@ -28,6 +28,7 @@ export function cleanCustomStatusConfig(value:unknown):CustomStatusConfig{
   if(raw.guidance!==undefined){if(typeof raw.guidance!=='string'||raw.guidance.length>500)return fail();field.guidance=raw.guidance.trim();}
   if(raw.options!==undefined){if(!Array.isArray(raw.options)||raw.options.length>100||raw.options.some(option=>typeof option!=='string'||!option.trim()||option.length>100)||new Set(raw.options).size!==raw.options.length)return fail();field.options=[...raw.options];}
   if(field.kind==='enum'&&!field.options?.length)return fail();
+  if(raw.initialValue!==undefined)field.initialValue=cleanCustomStatusValue(field,raw.initialValue) as Json;
   return field;
  });
  const html=value.html;
@@ -83,7 +84,7 @@ export function initializeCustomStatusVariables(variables:Record<string,unknown>
   const path=parts(field.path);let node:Record<string,unknown>=next;
   for(const key of path.slice(0,-1)){if(node[key]===undefined)node[key]={};if(!object(node[key]))throw Error(field.label+' 的状态路径与已有变量冲突');node=node[key] as Record<string,unknown>;}
   const leaf=path.at(-1)!;
-  if(node[leaf]===undefined)node[leaf]=field.kind==='number'||field.kind==='progress'?field.min??(field.max!==undefined&&field.max<0?field.max:0):field.kind==='boolean'?false:field.kind==='tags'||field.kind==='list'?[]:field.kind==='enum'?field.options?.[0]||'':'';
+  if(node[leaf]===undefined)node[leaf]=field.initialValue!==undefined?cleanCustomStatusValue(field,field.initialValue):field.kind==='number'||field.kind==='progress'?field.min??(field.max!==undefined&&field.max<0?field.max:0):field.kind==='boolean'?false:field.kind==='tags'||field.kind==='list'?[]:field.kind==='enum'?field.options?.[0]||'':'';
   cleanCustomStatusValue(field,node[leaf]);
  }
  return next as Record<string,Json>;
