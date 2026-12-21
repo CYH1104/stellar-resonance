@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import {beforeEach,describe,expect,it} from 'vitest';
 import {applyMvu,dataFromState} from '../src/domain/mvu';
-import {cleanCustomStatusConfig,customStatusValue,initializeCustomStatusVariables} from '../src/domain/customStatus';
+import {cleanCustomStatusConfig,customStatusFields,customStatusPanels,customStatusValue,initializeCustomStatusVariables} from '../src/domain/customStatus';
 import {CustomStatusLibrary,customStatusLibraryDatabase} from '../src/storage/customStatusLibrary';
 import {backup,defaults,newSession,parseBackup} from '../src/domain/story';
 import {cleanBackupArchive,cloudBackupArchive} from '../src/domain/backupArchive';
@@ -29,6 +29,16 @@ describe('custom status data and backup-safe configuration',()=>{
   expect(updated.variables).toEqual({status:{hp:65,mood:'开心',tags:['已休息']}});
   const removed=applyMvu(updated,[{op:'remove',path:'/custom/status/tags/0'},{op:'remove',path:'/custom/status/mood'}]);
   expect(removed.variables).toEqual({status:{hp:65,tags:[]}});
+ });
+ it('keeps multiple independent panels, initializes every panel field, and rejects collisions',()=>{
+  const multi=cleanCustomStatusConfig({enabled:true,showSidebar:false,showFloors:false,skin:'native',fields:[],panels:[
+   {id:'ship',name:'飞船状态',config:{enabled:true,showSidebar:true,showFloors:false,skin:'terminal',fields:[{id:'fuel',path:'/custom/ship/fuel',label:'燃料',kind:'number',min:0,max:100}]}},
+   {id:'base',name:'基地资源',config:{enabled:true,showSidebar:false,showFloors:true,skin:'archive',fields:[{id:'food',path:'/custom/base/food',label:'粮食',kind:'number',min:0}]}}
+  ]});
+  expect(customStatusPanels(multi).map(panel=>panel.name)).toEqual(['飞船状态','基地资源']);
+  expect(customStatusFields(multi).map(field=>field.path)).toEqual(['/custom/ship/fuel','/custom/base/food']);
+  expect(initializeCustomStatusVariables({},customStatusFields(multi))).toEqual({ship:{fuel:0},base:{food:0}});
+  expect(()=>cleanCustomStatusConfig({...multi,panels:[...multi.panels!,{id:'copy',name:'重复字段',config:{enabled:true,showSidebar:true,showFloors:true,skin:'native',fields:[{id:'same',path:'/custom/ship/fuel',label:'冲突',kind:'text'}]}}]})).toThrow();
  });
  it('round-trips the active status configuration and initialized fields through a save backup',()=>{
   const session=newSession('状态测试',{name:'玩家',appearance:'',personality:'',background:''},'');

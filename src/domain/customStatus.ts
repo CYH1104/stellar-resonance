@@ -3,9 +3,10 @@ import type {Json} from './mvu.ts';
 export type CustomStatusValueKind='number'|'progress'|'text'|'boolean'|'enum'|'tags'|'list';
 export type CustomStatusSkin='native'|'terminal'|'glass'|'archive'|'html';
 export interface CustomStatusField {id:string;path:string;label:string;kind:CustomStatusValueKind;min?:number;max?:number;options?:string[];unit?:string;guidance?:string;}
-export interface CustomStatusConfig {enabled:boolean;showSidebar:boolean;showFloors:boolean;fields:CustomStatusField[];skin:CustomStatusSkin;html?:string;}
+export interface CustomStatusConfig {enabled:boolean;showSidebar:boolean;showFloors:boolean;fields:CustomStatusField[];skin:CustomStatusSkin;html?:string;panels?:CustomStatusPanel[];}
+export interface CustomStatusPanel {id:string;name:string;config:CustomStatusConfig}
 export interface CustomStatusTemplate {id:string;name:string;config:CustomStatusConfig}
-const allowed=new Set(['enabled','showSidebar','showFloors','fields','skin','html']);
+const allowed=new Set(['enabled','showSidebar','showFloors','fields','skin','html','panels']);
 const fieldAllowed=new Set(['id','path','label','kind','min','max','options','unit','guidance']);
 const forbidden=new Set(['__proto__','prototype','constructor']);
 const reserved=new Set(['时间地点','终端码']);
@@ -31,7 +32,21 @@ export function cleanCustomStatusConfig(value:unknown):CustomStatusConfig{
  });
  const html=value.html;
  if(value.skin==='html'&&(typeof html!=='string'||html.length>50000)||html!==undefined&&(typeof html!=='string'||html.length>50000||/data:image\/|blob:/i.test(html)))return fail();
- return {enabled:value.enabled,showSidebar:value.showSidebar,showFloors:value.showFloors,fields,skin:value.skin as CustomStatusSkin,...(typeof html==='string'?{html}:{})};
+ let panels:CustomStatusPanel[]|undefined;
+ if(value.panels!==undefined){
+  if(!Array.isArray(value.panels)||value.panels.length>20)return fail();
+  const panelIds=new Set<string>();
+  panels=value.panels.map(raw=>{
+   if(!object(raw)||Object.keys(raw).some(key=>!['id','name','config'].includes(key))||typeof raw.id!=='string'||!raw.id.trim()||raw.id.length>128||panelIds.has(raw.id)||typeof raw.name!=='string'||!raw.name.trim()||raw.name.trim().length>80||!object(raw.config)||Object.hasOwn(raw.config,'panels'))return fail();
+   panelIds.add(raw.id);return {id:raw.id,name:raw.name.trim(),config:cleanCustomStatusConfig(raw.config)};
+  });
+  const allFields=[...fields,...panels.flatMap(panel=>panel.config.fields)];
+  if(allFields.length>256||new Set(allFields.map(field=>field.path)).size!==allFields.length)return fail();
+  const paths=allFields.map(field=>field.path+'/');
+  if(paths.some((path,index)=>paths.some((other,j)=>index!==j&&other.startsWith(path))))return fail();
+  if(new TextEncoder().encode(JSON.stringify(value)).length>1_000_000)return fail();
+ }
+ return {...(panels?{panels}:{}),enabled:value.enabled,showSidebar:value.showSidebar,showFloors:value.showFloors,fields,skin:value.skin as CustomStatusSkin,...(typeof html==='string'?{html}:{})};
 }
 export function cleanCustomStatusTemplate(value:unknown):CustomStatusTemplate{
  if(!object(value)||Object.keys(value).some(key=>!['id','name','config'].includes(key))||typeof value.id!=='string'||!value.id.trim()||value.id.length>128||typeof value.name!=='string'||!value.name.trim()||value.name.length>100)return fail();
@@ -78,4 +93,12 @@ export function customStatusDisplay(field:CustomStatusField,value:unknown):strin
  if(field.kind==='boolean')return value?'是':'否';
  if(Array.isArray(value))return value.join('、')||'暂无';
  return String(value)+(typeof value==='number'&&field.unit?' '+field.unit:'');
+}
+export function customStatusFields(config?:Pick<CustomStatusConfig,'fields'|'panels'>):CustomStatusField[]{
+ return [...(config?.fields||[]),...(config?.panels||[]).flatMap(panel=>panel.config.fields)];
+}
+export function customStatusPanels(config?:CustomStatusConfig):CustomStatusPanel[]{
+ if(!config)return [];
+ const {panels,...legacy}=config;
+ return [...(legacy.fields.length||legacy.html||!panels?.length?[{id:'legacy-status',name:'自定义状态',config:legacy}]:[]),...(panels||[])];
 }

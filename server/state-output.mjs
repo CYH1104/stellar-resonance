@@ -3,6 +3,7 @@ import {terminalCodePath,terminalCodeIds,terminalCodeBindings,isTerminalCodePath
 import {newDynamicActor,resolveActorId} from '../src/domain/dynamicActors.ts';
 import {dataFromState,applyMvu,readPath,pointer} from '../src/domain/mvu.ts';
 import {scenePaths,storyScene,validSceneValue} from '../src/domain/storyScene.ts';
+import {customStatusFields} from '../src/domain/customStatus.ts';
 const object=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const round=v=>Math.round(v*1e6)/1e6;
 const reason=v=>typeof v==='string'&&v.trim().length>=4&&v.length<=300&&!/^(?:略|按剧情|已更新|无|未知|待生成)[。.!！]?$/u.test(v.trim());
@@ -17,7 +18,7 @@ export function normalizeStateFields(value,warn){
 export function outputManifest(state,options={}){
  const sceneSchema=Object.fromEntries(Object.values(scenePaths).map(path=>[path,{type:'string',clearable:false}]));
  const schema={};const visit=(v,path)=>{if(object(v)){for(const [k,x]of Object.entries(v))if(!k.startsWith('_'))visit(x,path+'/'+k.replace(/~/g,'~0').replace(/\//g,'~1'));}else schema[path]={type:Array.isArray(v)?'array':typeof v,clearable:false};};visit(state?.variables||{},'/custom');
- for(const field of options.customStatusConfig?.fields||[]){
+ for(const field of customStatusFields(options.customStatusConfig)){
   if(!object(field)||typeof field.path!=='string'||!field.path.startsWith('/custom/')||field.path.startsWith('/custom/时间地点/')||field.path.startsWith('/custom/终端码/')||pointer(field.path).some(k=>k.startsWith('_')))continue;
   const type={number:'number',progress:'number',text:'string',boolean:'boolean',enum:'string',tags:'array',list:'array'}[field.kind];
   if(type)schema[field.path]={type,clearable:true,...(Array.isArray(field.options)?{options:field.options}:{}),...(typeof field.min==='number'?{min:field.min}:{}),...(typeof field.max==='number'?{max:field.max}:{})};

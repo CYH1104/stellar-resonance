@@ -7,7 +7,7 @@ import {cleanCustomStatusValue} from '../domain/customStatus';
 import {applyMvu,type Json} from '../domain/mvu';
 import {selected,stateAt} from '../domain/story';
 import HtmlMessageFrame from './HtmlMessageFrame.vue';
-const props=defineProps<{session?:Session;config?:CustomStatusConfig;context?:HtmlRenderContext;previousContext?:HtmlRenderContext;editable?:boolean;save?:()=>Promise<void>}>();
+const props=defineProps<{session?:Session;config?:CustomStatusConfig;title?:string;context?:HtmlRenderContext;previousContext?:HtmlRenderContext;editable?:boolean;save?:()=>Promise<void>}>();
 const editors=ref<Record<string,string>>({}),error=ref('');
 const fields=computed(()=>props.config?.fields||[]);
 function value(field:CustomStatusField){return customStatusValue(props.context?.variables,field.path);}
@@ -27,10 +27,10 @@ async function commit(field:CustomStatusField){
   editors.value={...editors.value,[field.id]:''};error.value='';await props.save?.();
  }catch(cause){error.value=cause instanceof Error?cause.message:'状态保存失败';}
 }
-function cancel(field:CustomStatusField){editors.value={...editors.value,[field.id]:''};}
+function cancel(field:CustomStatusField){const next={...editors.value};delete next[field.id];editors.value=next;}
 </script>
 <template><section v-if="config?.enabled&&(editable?config.showSidebar:config.showFloors)" class="custom-status-section" :class="'skin-'+config.skin" aria-label="自定义状态">
- <header><strong>自定义状态</strong></header>
+  <header><strong>{{title||'自定义状态'}}</strong></header>
  <HtmlMessageFrame v-if="config.skin==='html'&&config.html" :content="config.html" :context="context" />
  <div v-else class="custom-status-grid"><article v-for="field in fields" :key="field.id" class="custom-status-value" :class="{'changed':isChanged(field)}">
   <span class="custom-status-label">{{field.label}}</span>
@@ -38,7 +38,7 @@ function cancel(field:CustomStatusField){editors.value={...editors.value,[field.
   <span v-if="field.kind==='tags'||field.kind==='list'" class="custom-status-tags"><i v-for="(tag,index) in Array.isArray(value(field))?value(field):[]" :key="index">{{tag}}</i></span>
   <span v-else class="custom-status-current">{{customStatusDisplay(field,value(field))}}</span>
   <span v-if="previous(field)!==undefined&&isChanged(field)" class="custom-status-previous">前轮：{{customStatusDisplay(field,previous(field))}}</span>
-  <div v-if="editable&&editors[field.id]!==undefined&&editors[field.id]!==''||editable&&value(field)===undefined" class="custom-status-adjust"><input v-if="field.kind!=='boolean'" v-model="editors[field.id]" :type="field.kind==='number'||field.kind==='progress'?'number':'text'" :aria-label="'调整'+field.label"><select v-else v-model="editors[field.id]" :aria-label="'调整'+field.label"><option value="true">是</option><option value="false">否</option></select><button type="button" @click="commit(field)">保存</button><button type="button" @click="cancel(field)">取消</button></div>
+  <div v-if="editable&&editors[field.id]!==undefined" class="custom-status-adjust"><input v-if="field.kind!=='boolean'" v-model="editors[field.id]" :type="field.kind==='number'||field.kind==='progress'?'number':'text'" :aria-label="'调整'+field.label"><select v-else v-model="editors[field.id]" :aria-label="'调整'+field.label"><option value="true">是</option><option value="false">否</option></select><button type="button" @click="commit(field)">保存</button><button type="button" @click="cancel(field)">取消</button></div>
   <button v-else-if="editable" type="button" class="custom-status-edit" @click="editValue(field)">微调</button>
  </article></div>
  <p v-if="!fields.length&&config.skin!=='html'" class="empty">还没有状态字段，请打开设置添加。</p><p v-if="error" class="rail-note" role="alert">{{error}}</p>

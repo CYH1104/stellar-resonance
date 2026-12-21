@@ -5,9 +5,9 @@ import { encounteredCharacters } from '../domain/story';
 import ResizablePanel from './ResizablePanel.vue';
 import ActorCard from './ActorCard.vue';
 import {actorCardVisible,setActorCardHidden} from '../domain/actorCardVisibility';
-import CustomStatusEditor from './CustomStatusEditor.vue';
+import CustomStatusManager from './CustomStatusManager.vue';
 import CustomStatusSection from './CustomStatusSection.vue';
-import {cleanCustomStatusConfig,type CustomStatusConfig} from '../domain/customStatus';
+import {cleanCustomStatusConfig,customStatusPanels,type CustomStatusConfig} from '../domain/customStatus';
 import {dataFromState} from '../domain/mvu';
 import {sessionConfigurationPatch} from '../domain/sessionSettings';
 const props = defineProps<{w:ViewModel}>();
@@ -21,9 +21,9 @@ async function saveCustom(config:CustomStatusConfig){const session=props.w.activ
 </script>
 <template>
   <section v-if="w.state" class="status-panel" aria-label="人物状态">
-    <header class="rail-heading"><p class="eyebrow">MVU / 人物状态</p><button type="button" @click="editingCustom=true">自定义状态设置</button></header>
-    <CustomStatusSection :session="w.active" :config="w.active?.customStatusConfig" :context="statusContext" editable :save="w.save" />
-    <CustomStatusEditor v-if="editingCustom" :config="w.active?.customStatusConfig" @close="editingCustom=false" @save="saveCustom" />
+    <header class="rail-heading"><p class="eyebrow">MVU / 人物状态</p><button type="button" @click="editingCustom=true">管理状态面板</button></header>
+    <CustomStatusSection v-for="panel in customStatusPanels(w.active?.customStatusConfig).filter(row=>row.config.enabled&&row.config.showSidebar)" :key="panel.id" :title="panel.name" :session="w.active" :config="panel.config" :context="statusContext" editable :save="w.save" />
+    <CustomStatusManager v-if="editingCustom" :config="w.active?.customStatusConfig" @close="editingCustom=false" @save="saveCustom" />
     <details class="actor-collapse player-collapse" open><summary class="theater-collapse-toggle"><span>玩家 · {{w.state.player.name}}</span><span class="collapse-sign" aria-hidden="true"></span></summary><ResizablePanel :preferences="w.preferences" panel-key="player" label="玩家状态卡" :default-height="380"><ActorCard :actor="w.state.player" :characters="met" player /></ResizablePanel></details>
     <div class="present-heading"><p class="eyebrow">在场角色</p></div>
     <details v-for="actor in present" :key="actor.id" class="actor-collapse" :open="opened===actor.id" @toggle="event=>{if((event.target as HTMLDetailsElement).open)opened=actor.id;else if(opened===actor.id)opened=null}"><summary class="theater-collapse-toggle"><span>{{actor.name}}</span><span aria-hidden="true">{{opened===actor.id?'−':'+'}}</span></summary><button type="button" @click="hide(actor.id)">隐藏此角色卡片</button><ResizablePanel :preferences="w.preferences" :panel-key="'char-'+actor.id" :label="actor.name+'状态卡'" :default-height="350"><ActorCard :actor="actor" /></ResizablePanel></details>

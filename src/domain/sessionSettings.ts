@@ -2,7 +2,7 @@ import type {Preferences,Session,TheaterSetting} from './contracts';
 import type {Worldbook} from './worldbooks';
 import {cleanWorldbookIds} from './worldbooks.ts';
 import {cleanTheaters,defaultTheaters} from './theaters.ts';
-import {cleanCustomStatusConfig,initializeCustomStatusVariables,type CustomStatusConfig} from './customStatus.ts';
+import {cleanCustomStatusConfig,customStatusFields,initializeCustomStatusVariables,type CustomStatusConfig} from './customStatus.ts';
 
 export type WorldbookEntryStates=NonNullable<Session['worldbookEntryStates']>;
 export type LoreSession=Pick<Session,'worldbookIds'|'worldbookEntryStates'>;
@@ -68,7 +68,7 @@ export function sessionConfigurationPatch(session:Session,change:SessionConfigur
  if(change.customStatusConfig!==undefined){
   if(!equal(session.customStatusConfig,change.beforeCustomStatusConfig))throw Error('本存档自定义状态设置已改变，请重新编辑');
   patch.customStatusConfig=cleanCustomStatusConfig(change.customStatusConfig);
-  patch.initial={...session.initial,variables:initializeCustomStatusVariables(session.initial.variables,patch.customStatusConfig.fields) as Session['initial']['variables']};
+  patch.initial={...session.initial,variables:initializeCustomStatusVariables(session.initial.variables,customStatusFields(patch.customStatusConfig)) as Session['initial']['variables']};
  }
  return clone(patch);
 }
