@@ -140,7 +140,7 @@ export function useWorkspace() {
   const settingsTab=ref<'persona'|'theaters'|'shortcuts'>('persona');
   const localService=ref<LocalService>();
   const newGameDraft=reactive({title:defaultJourneyName(sessions.value.map(s=>s.name)),opening:'',wish:'',persona:blankPersona()});
-  const workingOpening=ref(false),openingNotice=ref(''),openingError=ref(''),openingRequirements=ref(''),openingProfileId=ref('');
+  const workingOpening=ref(false),openingNotice=ref(''),openingError=ref(''),openingRequirements=ref('');
   let openingController:AbortController|undefined;
   const workingPersona=ref(false),creatingGame=ref(false),personaNotice=ref('');
   let personaController:AbortController|undefined;
@@ -161,8 +161,8 @@ export function useWorkspace() {
   async function assistCustomStatus(description:string,current?:{name:string;config:import('../domain/customStatus').CustomStatusConfig;history:{role:'user'|'assistant';content:string}[]}):Promise<{name:string;config:import('../domain/customStatus').CustomStatusConfig;message:string}>{
     if(!localService.value)throw Error('AI 辅助填写需要连接世界卡后台。');
     if(!description.trim()||description.length>6000)throw Error('请描述想要的状态栏，最多 6000 字。');
-    const p=taskApi(preferences,'story')||preferences.profiles[0];
-    if(!p||!connectionReady(p)||!key(p))throw Error('请先在 API 设置确认当前剧情 API，现有面板不会被修改。');
+    const p=personaProfile.value;
+    if(!p||!connectionReady(p)||!key(p))throw Error('请先在 API 设置确认「AI帮我写」接口，现有面板不会被修改。');
     const signal=AbortSignal.timeout(120000);
     return await http.customStatusDraft(description.trim(),copy(p),key(p),signal,current?copy(current):undefined);
   }
@@ -174,14 +174,14 @@ export function useWorkspace() {
     let persona:Persona,entries:ReturnType<typeof openingWorldEntries>;
     try{persona=normalizePersona(copy(newGameDraft.persona));entries=openingWorldEntries(preferences);}catch(e){openingError.value=message(e);return;}
     const requirements=openingRequirements.value.trim();
-    const p=openingProfile.value;
-    if(!p||!connectionReady(p)||!key(p)){openingError.value='请先在 API 设置添加并确认副 API，再选择开场白生成接口；不会使用剧情主接口。';return;}
+    const p=personaProfile.value;
+    if(!p||!connectionReady(p)||!key(p)){openingError.value='请先在 API 设置确认「AI帮我写」接口。';return;}
     const signature=JSON.stringify([p,key(p)]);
     const before=JSON.stringify({persona:newGameDraft.persona,entries,opening:newGameDraft.opening,requirements}),controller=new AbortController();
     openingController=controller;workingOpening.value=true;openingNotice.value='正在根据 user 身份和世界书生成开场白…';
     try{
       const opening=await http.assistOpening(persona,entries,copy(p),key(p),controller.signal,requirements);controller.signal.throwIfAborted();
-      const current=openingProfile.value;
+      const current=personaProfile.value;
       if(before!==JSON.stringify({persona:newGameDraft.persona,entries:openingWorldEntries(preferences),opening:newGameDraft.opening,requirements:openingRequirements.value.trim()})||!current||!connectionReady(current)||JSON.stringify([current,key(current)])!==signature){openingNotice.value='人设、世界书、要求、开场白或接口已改变，本次结果未覆盖新内容，请重新生成。';return;}
       newGameDraft.opening=opening;openingNotice.value='开场白已生成，可以继续编辑后建立存档。';
     }catch(e){openingNotice.value='';openingError.value=controller.signal.aborted?'已停止生成，原开场白保留。':message(e);}
@@ -209,8 +209,9 @@ export function useWorkspace() {
   const storyProfile=computed(()=>storyApi(preferences));
   const summaryProfile=computed(()=>taskApi(preferences,'summary'));
   const personaProfile=computed(()=>taskApi(preferences,'persona'));
+  const openingProfileId=ref('');
   const openingProfiles=computed(()=>auxiliaryProfiles.value.filter(p=>p.id!==preferences.mainProfile&&p.id!==storyProfile.value?.id));
-  const openingProfile=computed(()=>openingProfileId.value?openingProfiles.value.find(p=>p.id===openingProfileId.value):openingProfiles.value.find(p=>p.id===personaProfile.value?.id)||openingProfiles.value.find(p=>connectionReady(p)&&key(p))||openingProfiles.value[0]);
+  const openingProfile=computed(()=>personaProfile.value);
   const apiSelectable=(p:Profile)=>!apiFieldIssues(p,key(p)).length;
   const apiIssues=computed(()=>apiConfigurationIssues(preferences,credentials,connectionReady));
   const apiReady=computed(()=>isPreview()||!loading.value&&authorized.value&&!!localService.value&&!apiIssues.value.length);

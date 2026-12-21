@@ -33,10 +33,9 @@ async function create(){
 <div v-if="chosen" class="new-persona-preview"><h2>{{w.newGameDraft.persona.name}}</h2><p>{{[w.newGameDraft.persona.primaryGender,w.newGameDraft.persona.secondaryGender,w.newGameDraft.persona.identity].filter(Boolean).join(' · ')}}</p></div>
 <label>开场白（可手写或 AI 生成）<textarea v-model="w.newGameDraft.opening" rows="4" maxlength="6000" :disabled="w.creatingGame" placeholder="留空使用学院迎新开场。" /></label>
 <div class="opening-assistant">
-<label>开场白生成接口（副 API）<select :value="w.openingProfile?.id||''" :disabled="w.workingOpening||w.creatingGame" @change="w.openingProfileId=($event.target as HTMLSelectElement).value"><option v-if="!w.openingProfile" value="" disabled>{{w.openingProfiles.length?'请选择可用的副 API':'请先在 API 设置添加副 API'}}</option><option v-for="profile in w.openingProfiles" :key="profile.id" :value="profile.id">{{profile.name}}</option></select></label>
 <label>本次生成要求（可选）<textarea v-model="w.openingRequirements" rows="2" :disabled="w.creatingGame" placeholder="例如：从夜间值班开始，先遇到熟识的同事；不要使用入学开场。" /></label>
 <div class="actions"><button type="button" :disabled="!chosen||w.loading||w.creatingGame||w.workingOpening||w.workingPersona||w.backupWorking" @click="w.assistOpening()">{{w.workingOpening?'正在生成开场白…':w.newGameDraft.opening.trim()?'AI 重新生成开场白':'AI 生成开场白'}}</button><button v-if="w.workingOpening" type="button" @click="w.stopOpening()">停止生成</button></div>
-<p class="muted">使用上方所选副 API，结合本次要求，参考所选完整 user 人设、内置世界观、内置世界书和新存档默认绑定的世界书，按身份安排开局。重新生成成功后会替换当前开场白。</p>
+<p class="muted">使用 API 设置中的「AI帮我写」接口，结合本次要求，参考所选完整 user 人设、内置世界观、内置世界书和新存档默认绑定的世界书，按身份安排开局。重新生成成功后会替换当前开场白。</p>
 <p v-if="w.openingNotice" role="status">{{w.openingNotice}}</p><p v-if="w.openingError" role="alert">{{w.openingError}}</p>
 </div>
 </form></div>
