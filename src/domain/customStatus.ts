@@ -90,6 +90,7 @@ export function initializeCustomStatusVariables(variables:Record<string,unknown>
 }
 export function customStatusDisplay(field:CustomStatusField,value:unknown):string{
  if(value===undefined||value===null)return '尚未记录';
+ if(typeof value==='string'&&!value.trim())return '尚未记录';
  if(field.kind==='boolean')return value?'是':'否';
  if(Array.isArray(value))return value.join('、')||'暂无';
  return String(value)+(typeof value==='number'&&field.unit?' '+field.unit:'');

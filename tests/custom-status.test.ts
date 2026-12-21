@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import {beforeEach,describe,expect,it} from 'vitest';
 import {applyMvu,dataFromState} from '../src/domain/mvu';
-import {cleanCustomStatusConfig,customStatusFields,customStatusPanels,customStatusValue,initializeCustomStatusVariables} from '../src/domain/customStatus';
+import {cleanCustomStatusConfig,customStatusDisplay,customStatusFields,customStatusPanels,customStatusValue,initializeCustomStatusVariables} from '../src/domain/customStatus';
 import {CustomStatusLibrary,customStatusLibraryDatabase} from '../src/storage/customStatusLibrary';
 import {backup,defaults,newSession,parseBackup} from '../src/domain/story';
 import {cleanBackupArchive,cloudBackupArchive} from '../src/domain/backupArchive';
@@ -51,6 +51,9 @@ describe('custom status data and backup-safe configuration',()=>{
   const config=cleanCustomStatusConfig({enabled:true,showSidebar:true,showFloors:true,appendAllToStory:true,skin:'native',fields:[],panels:[{id:'ship',name:'飞船',config:{enabled:true,showSidebar:true,showFloors:true,skin:'native',fields:[{id:'fuel',path:'/custom/ship/fuel',label:'燃料',kind:'number'}]}}]});
   expect(config.appendAllToStory).toBe(true);
   expect(cleanCustomStatusConfig(config).appendAllToStory).toBe(true);
+ });
+ it('shows an explicit pending label for empty AI-created text fields',()=>{
+  expect(customStatusDisplay({id:'pregnancy',path:'/custom/status/pregnancy',label:'孕育情况',kind:'text'},'')).toBe('尚未记录');
  });
  it('round-trips the active status configuration and initialized fields through a save backup',()=>{
   const session=newSession('状态测试',{name:'玩家',appearance:'',personality:'',background:''},'');
