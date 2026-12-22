@@ -21,7 +21,7 @@ import {projectCharacterFacts} from './characterFacts.ts';
 import {recordReplayIssue,clearReplayIssues} from './stateReplay.ts';
 import {sourceFor,taskFor,textHash,validateLedgerMetadata} from './memoryLedger.ts';
 import {cleanRegexRules} from './regex.ts';
-import {cleanCustomStatusConfig} from './customStatus.ts';
+import {cleanCustomStatusConfig,customStatusFields,customStatusValue,initializeCustomStatusVariables} from './customStatus.ts';
 import {newDynamicActor,validActorId} from './dynamicActors.ts';
 import {validAffinity} from './affinity.ts';
 import {unwrapStoryTags} from './storyMarkup.ts';
@@ -148,6 +148,7 @@ function initialReplayState(session:Session):WorldState {
   if(state.player.identity===undefined&&session.persona.identity)state.player.identity=session.persona.identity;
   if(state.player.spiritAnimal===undefined&&session.persona.spiritAnimal)state.player.spiritAnimal=session.persona.spiritAnimal;
   state=projectCharacterFacts(session,state);
+  if(session.customStatusConfig)state.variables=initializeCustomStatusVariables(state.variables,customStatusFields(session.customStatusConfig));
   return state;
 }
 function advanceReplayState(session:Session,turn:Turn,state:WorldState,legacy:boolean):WorldState {
@@ -158,9 +159,12 @@ function advanceReplayState(session:Session,turn:Turn,state:WorldState,legacy:bo
       stage='骰点绑定';assertDiceEventBinding(outcome.diceEvent,turn.dice);
       stage='变量应用';
       let candidate=outcome.mvu?applyMvu(state,outcome.mvu,legacy):copy(state);
+      const missingConfigured=customStatusFields(session.customStatusConfig).filter(field=>customStatusValue(candidate,field.path)===undefined).map(field=>({path:field.path,value:customStatusValue(state,field.path)})).filter(item=>item.value!==undefined);
+      if(session.customStatusConfig){candidate.variables=initializeCustomStatusVariables(candidate.variables,customStatusFields(session.customStatusConfig));for(const item of missingConfigured){const parts=item.path.slice(1).split('/').map(part=>part.replace(/~1/g,'/').replace(/~0/g,'~')).slice(1);let target=candidate.variables as Record<string,unknown>;for(const key of parts.slice(0,-1))target=target[key] as Record<string,unknown>;target[parts.at(-1)!]=copy(item.value);}}
       Object.assign(candidate.player, outcome.player);
       for (const change of outcome.characters || []) { const actor = candidate.characters.find(a => a.id === change.id); if (actor) { const { id: _id, ...patch } = change; Object.assign(actor, patch); } else candidate.characters.push(newDynamicActor(change,legacy)); }
       stage='手动变量应用';if(v.mvuOverride)candidate=applyMvu(candidate,v.mvuOverride,legacy);
+      if(session.customStatusConfig)candidate.variables=initializeCustomStatusVariables(candidate.variables,customStatusFields(session.customStatusConfig));
       state=candidate;clearReplayIssues(session,turn.id,v.id);
     } catch(error) { recordReplayIssue(session,turn,v,stage,error); }
   return state;

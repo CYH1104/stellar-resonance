@@ -74,7 +74,8 @@ export function cleanCustomStatusValue(field:CustomStatusField,value:unknown):un
  if(field.kind==='boolean'){if(typeof value!=='boolean')throw Error(field.label+' 必须是开或关');return value;}
  if(field.kind==='enum'){if(typeof value!=='string'||!field.options?.includes(value))throw Error(field.label+' 不在可选值中');return value;}
  if(field.kind==='tags'||field.kind==='list'){
-  if(!Array.isArray(value)||value.length>100||value.some(item=>typeof item!=='string'||item.length>200))throw Error(field.label+' 列表格式不正确');return [...value];
+  const itemMax=field.kind==='list'?2000:200;
+  if(!Array.isArray(value)||value.length>100||value.some(item=>typeof item!=='string'||item.length>itemMax))throw Error(field.label+' 列表格式不正确');return [...value];
  }
  if(typeof value!=='string'||value.length>2000)throw Error(field.label+' 内容格式不正确');return value;
 }

@@ -35,7 +35,11 @@ function cancel(field:CustomStatusField){const next={...editors.value};delete ne
  <div v-else class="custom-status-grid"><article v-for="field in fields" :key="field.id" class="custom-status-value" :class="{'changed':isChanged(field)}">
   <span class="custom-status-label">{{field.label}}</span>
   <progress v-if="field.kind==='progress'&&typeof value(field)==='number'" :value="progress(field)" max="100" :aria-label="field.label" />
-  <span v-if="field.kind==='tags'||field.kind==='list'" class="custom-status-tags"><i v-for="(tag,index) in Array.isArray(value(field))?value(field):[]" :key="index">{{tag}}</i></span>
+  <template v-if="field.kind==='tags'||field.kind==='list'">
+   <span v-if="!Array.isArray(value(field))||!(value(field) as unknown[]).length" class="custom-status-current">尚未记录</span>
+   <div v-else-if="field.kind==='list'" class="custom-status-list"><p v-for="(item,index) in value(field) as string[]" :key="index">{{item}}</p></div>
+   <span v-else class="custom-status-tags"><i v-for="(tag,index) in value(field) as string[]" :key="index">{{tag}}</i></span>
+  </template>
   <span v-else class="custom-status-current">{{customStatusDisplay(field,value(field))}}</span>
   <span v-if="previous(field)!==undefined&&isChanged(field)" class="custom-status-previous">前轮：{{customStatusDisplay(field,previous(field))}}</span>
   <div v-if="editable&&editors[field.id]!==undefined" class="custom-status-adjust"><input v-if="field.kind!=='boolean'" v-model="editors[field.id]" :type="field.kind==='number'||field.kind==='progress'?'number':'text'" :aria-label="'调整'+field.label"><select v-else v-model="editors[field.id]" :aria-label="'调整'+field.label"><option value="true">是</option><option value="false">否</option></select><button type="button" @click="commit(field)">保存</button><button type="button" @click="cancel(field)">取消</button></div>
@@ -43,4 +47,9 @@ function cancel(field:CustomStatusField){const next={...editors.value};delete ne
  </article></div>
  <p v-if="!fields.length&&config.skin!=='html'" class="empty">还没有状态字段，请打开设置添加。</p><p v-if="error" class="rail-note" role="alert">{{error}}</p>
 </section></template>
+<style scoped>
+.custom-status-list{grid-column:1/-1;display:grid;gap:8px}
+.custom-status-list p{margin:0;padding:8px 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;border-bottom:1px solid var(--line,#b8b1a6)}
+.custom-status-list p:last-child{border-bottom:0}
+</style>
 <style scoped>.custom-status-section{margin:10px 0;padding:10px;border:1px solid var(--line,#b8b1a6);border-radius:10px}.custom-status-section header{margin-bottom:8px}.custom-status-grid{display:grid;gap:8px}.custom-status-value{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;padding:8px;border-radius:8px;background:color-mix(in srgb,var(--panel,#fffaf3),#777 5%)}.custom-status-value.changed{outline:1px solid #c3a35d}.custom-status-label,.custom-status-previous{grid-column:1/-1;font-size:.85em;opacity:.75}.custom-status-current{font-weight:600}.custom-status-value progress{grid-column:1/-1;width:100%}.custom-status-tags{display:flex;gap:4px;flex-wrap:wrap}.custom-status-tags i{font-style:normal;padding:2px 7px;border-radius:99px;background:#c5a86544}.custom-status-adjust{grid-column:1/-1;display:flex;gap:5px;flex-wrap:wrap}.custom-status-adjust input{min-width:5em;flex:1}.custom-status-edit{justify-self:end}.skin-terminal{background:#10212a;color:#c4e7ef;border-color:#34778a}.skin-terminal .custom-status-value{background:#17333d}.skin-glass{background:#ffffff77;backdrop-filter:blur(12px);box-shadow:0 4px 22px #24354b1c}.skin-archive{font-family:Georgia,'Noto Serif SC',serif;background:#eee5cf;border-color:#9c7844}.skin-archive .custom-status-value{background:#e3d6b8}</style>
