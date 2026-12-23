@@ -23,3 +23,5 @@ Regex rules currently transform chat or theater display text. They do not supply
 - Commit 508f026 added independent panels, legacy single-panel compatibility, panel-aware state manifest and update prompt, initialization/replay, and sidebar/floor rendering.
 - The follow-up adds the panel-grouped manifest, an AI draft endpoint and dialog, this protocol note, and the release announcement. No stable-instance deployment is implied by this note.
 - The body-tail option stores on each panel and renders after the corresponding story floor from that floor's state snapshot; it never copies a second status value into story text.
+
+Custom panels start collapsed in both the sidebar and story floors. Each title toggles its own panel. The open state is local to the rendered element.

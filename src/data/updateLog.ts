@@ -1,6 +1,7 @@
 import type {UpdateEntry} from '../domain/updateLog';
 /** User-facing release history. New releases add a dated, channel-scoped entry here. */
 export const updateEntries:UpdateEntry[]=[
+ {id:'20261223-custom-status-collapse',date:'2026-12-23',title:'自定义状态栏支持折叠',channels:['test'],items:['侧栏和每轮正文末尾的自定义状态栏默认收起。点击标题即可单独展开或收起。']},
  {id:'20261222-custom-status-long-list',date:'2026-12-22',title:'修复自定义状态栏长档案更新',channels:['test'],items:['自定义状态栏的长列表每项支持最多 2000 字，标签列表仍按短项校验，避免一条详细档案导致整轮变量更新被拒绝。','角色档案按独立段落保留换行；旧面板已初始化的空路径会在后续状态更新中恢复，已有值不受影响。']},
  {id:'20261222-custom-status-initial-values',date:'2026-12-22',title:'自定义状态栏首屏填入已知值',channels:['test'],items:['AI 生成状态栏时可把需求中明确写出的数值、文字、选项与列表填入首屏；未提供的值仍留空。','保存时校验字段类型、范围和选项，后续状态继续由剧情 MVU 更新。']},
  {id:'20261221-ai-assist-api',date:'2026-12-22',title:'统一 AI帮我写 接口',channels:['test'],items:['人设、NPC、自定义状态栏和新存档开场白的设定辅助统一使用 API 设置中的「AI帮我写」接口。','图片生成仍使用独立图片 API。']},

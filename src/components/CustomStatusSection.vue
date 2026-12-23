@@ -29,8 +29,8 @@ async function commit(field:CustomStatusField){
 }
 function cancel(field:CustomStatusField){const next={...editors.value};delete next[field.id];editors.value=next;}
 </script>
-<template><section v-if="config?.enabled&&(editable?config.showSidebar:config.showFloors)" class="custom-status-section" :class="'skin-'+config.skin" aria-label="自定义状态">
-  <header><strong>{{title||'自定义状态'}}</strong></header>
+<template><details v-if="config?.enabled&&(editable?config.showSidebar:config.showFloors)" class="custom-status-section" :class="'skin-'+config.skin" :aria-label="title||'自定义状态'">
+  <summary><strong>{{title||'自定义状态'}}</strong></summary>
  <HtmlMessageFrame v-if="config.skin==='html'&&config.html" :content="config.html" :context="context" />
  <div v-else class="custom-status-grid"><article v-for="field in fields" :key="field.id" class="custom-status-value" :class="{'changed':isChanged(field)}">
   <span class="custom-status-label">{{field.label}}</span>
@@ -46,10 +46,11 @@ function cancel(field:CustomStatusField){const next={...editors.value};delete ne
   <button v-else-if="editable" type="button" class="custom-status-edit" @click="editValue(field)">微调</button>
  </article></div>
  <p v-if="!fields.length&&config.skin!=='html'" class="empty">还没有状态字段，请打开设置添加。</p><p v-if="error" class="rail-note" role="alert">{{error}}</p>
-</section></template>
+</details></template>
 <style scoped>
+.custom-status-section>summary{cursor:pointer;user-select:none;padding:2px 0}.custom-status-section>summary:focus-visible{outline:2px solid var(--accent,#9c7844);outline-offset:3px;border-radius:3px}.custom-status-section[open]>summary{margin-bottom:8px}
 .custom-status-list{grid-column:1/-1;display:grid;gap:8px}
 .custom-status-list p{margin:0;padding:8px 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;border-bottom:1px solid var(--line,#b8b1a6)}
 .custom-status-list p:last-child{border-bottom:0}
 </style>
-<style scoped>.custom-status-section{margin:10px 0;padding:10px;border:1px solid var(--line,#b8b1a6);border-radius:10px}.custom-status-section header{margin-bottom:8px}.custom-status-grid{display:grid;gap:8px}.custom-status-value{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;padding:8px;border-radius:8px;background:color-mix(in srgb,var(--panel,#fffaf3),#777 5%)}.custom-status-value.changed{outline:1px solid #c3a35d}.custom-status-label,.custom-status-previous{grid-column:1/-1;font-size:.85em;opacity:.75}.custom-status-current{font-weight:600}.custom-status-value progress{grid-column:1/-1;width:100%}.custom-status-tags{display:flex;gap:4px;flex-wrap:wrap}.custom-status-tags i{font-style:normal;padding:2px 7px;border-radius:99px;background:#c5a86544}.custom-status-adjust{grid-column:1/-1;display:flex;gap:5px;flex-wrap:wrap}.custom-status-adjust input{min-width:5em;flex:1}.custom-status-edit{justify-self:end}.skin-terminal{background:#10212a;color:#c4e7ef;border-color:#34778a}.skin-terminal .custom-status-value{background:#17333d}.skin-glass{background:#ffffff77;backdrop-filter:blur(12px);box-shadow:0 4px 22px #24354b1c}.skin-archive{font-family:Georgia,'Noto Serif SC',serif;background:#eee5cf;border-color:#9c7844}.skin-archive .custom-status-value{background:#e3d6b8}</style>
+<style scoped>.custom-status-section{margin:10px 0;padding:10px;border:1px solid var(--line,#b8b1a6);border-radius:10px}.custom-status-grid{display:grid;gap:8px}.custom-status-value{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;padding:8px;border-radius:8px;background:color-mix(in srgb,var(--panel,#fffaf3),#777 5%)}.custom-status-value.changed{outline:1px solid #c3a35d}.custom-status-label,.custom-status-previous{grid-column:1/-1;font-size:.85em;opacity:.75}.custom-status-current{font-weight:600}.custom-status-value progress{grid-column:1/-1;width:100%}.custom-status-tags{display:flex;gap:4px;flex-wrap:wrap}.custom-status-tags i{font-style:normal;padding:2px 7px;border-radius:99px;background:#c5a86544}.custom-status-adjust{grid-column:1/-1;display:flex;gap:5px;flex-wrap:wrap}.custom-status-adjust input{min-width:5em;flex:1}.custom-status-edit{justify-self:end}.skin-terminal{background:#10212a;color:#c4e7ef;border-color:#34778a}.skin-terminal .custom-status-value{background:#17333d}.skin-glass{background:#ffffff77;backdrop-filter:blur(12px);box-shadow:0 4px 22px #24354b1c}.skin-archive{font-family:Georgia,'Noto Serif SC',serif;background:#eee5cf;border-color:#9c7844}.skin-archive .custom-status-value{background:#e3d6b8}</style>

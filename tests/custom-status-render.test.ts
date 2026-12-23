@@ -9,6 +9,7 @@ const render=(details:string[])=>renderToString(createSSRApp(CustomStatusSection
 it('renders detailed list entries as separate multi-line paragraphs and escapes markup',async()=>{
  const first='角色甲\n身份：工程师\n'+('检修完成，设备情况稳定。\n'.repeat(30));
  const html=await render([first,'角色乙\n记录：<script>untrusted()</script>']);
+ expect(html).toContain('<details');expect(html).toMatch(/<summary\b[^>]*><strong\b[^>]*>自定义状态<\/strong><\/summary>/);expect(html).not.toMatch(/<details[^>]*\bopen(?:=|\s|>)/);
  expect(html).toContain('custom-status-list');expect(html).toContain(first);expect(html).toContain('角色乙');
  expect(html).toContain('&lt;script&gt;');expect(html).not.toContain('<script>');expect(html).not.toContain('<i>');
 });
